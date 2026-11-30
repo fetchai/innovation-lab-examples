@@ -22,7 +22,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.17",
-    "postcss": "^8.5.23",
+    "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "typescript": "^5"
   }
