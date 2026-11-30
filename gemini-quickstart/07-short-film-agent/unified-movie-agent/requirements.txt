@@ -4,6 +4,6 @@ google-genai>=3.6.1
 google-cloud-storage>=3.17.2
 google-auth>=2.63.1
 python-dotenv>=1.2.4
-httpx>=0.28.1
+httpx>=0.29.0
 Pillow>=13.0.0
 stripe>=17.0.0
