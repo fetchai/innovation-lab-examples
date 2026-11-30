@@ -1,7 +1,7 @@
 uagents>=0.26.1
 uagents-core>=0.15.0
 google-genai>=3.6.1
-google-cloud-storage>=3.17.1
+google-cloud-storage>=3.17.2
 google-auth>=2.63.1
 python-dotenv>=1.2.4
 httpx>=0.28.1
