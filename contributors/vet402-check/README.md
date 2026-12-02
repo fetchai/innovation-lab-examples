@@ -1,6 +1,6 @@
 # vet402-check
 
-**Difficulty:** Beginner · **Category:** `Payments`, `Tooling` · **Status:** demo
+**Difficulty:** Intermediate · **Category:** `Payments`, `Tooling` · **Status:** demo
 
 Community buyer example: call vet402’s free `GET https://vet402.com/api/v1/check?url=` **once** before sending `CommitPayment` (or signing an x402 HTTP payment). Matches innovation-lab payment demos that stay **fail-open** when verification is unavailable — only an explicit **BLOCK** withholds commit.
 
