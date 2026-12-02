@@ -7,6 +7,7 @@ GET check before describing whether a demo CommitPayment would proceed.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 from datetime import datetime, timezone
@@ -63,7 +64,8 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
     target = _extract_url(user_text)
 
     # One check, inside demo_commit_after_check, immediately before CommitPayment.
-    may_pay, check, commit = demo_commit_after_check(
+    may_pay, check, commit = await asyncio.to_thread(
+        demo_commit_after_check,
         seller_address=sender,
         resource_url=target,
         logger=ctx.logger,
@@ -104,6 +106,7 @@ agent = Agent(
     name=os.getenv("AGENT_NAME", "vet402-check-demo"),
     port=int(os.getenv("AGENT_PORT", "8001")),
     seed=os.getenv("AGENT_SEED_PHRASE", None),
+    mailbox=True,
 )
 
 agent.include(chat_proto, publish_manifest=True)

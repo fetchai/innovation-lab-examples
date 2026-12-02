@@ -44,7 +44,10 @@ def fetch_check_payload(url: str) -> Tuple[Optional[Dict[str, Any]], Optional[st
             if response.status != 200:
                 return None, f"http_{response.status}"
             body = response.read().decode("utf-8", errors="replace")
-            return json.loads(body), None
+            data = json.loads(body)
+            if not isinstance(data, dict):
+                return None, "invalid_json"
+            return data, None
     except urllib.error.HTTPError as exc:
         return None, f"http_{exc.code}"
     except urllib.error.URLError:

@@ -61,6 +61,37 @@ class Vet402CheckTests(unittest.TestCase):
         self.assertTrue(out["should_stop_payment"])
         self.assertEqual(out["verdict"], "BLOCK")
 
+    def _mock_urlopen_body(self, body):
+        class FakeResponse:
+            status = 200
+
+            def read(self):
+                return json.dumps(body).encode()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        return mock.patch("urllib.request.urlopen", return_value=FakeResponse())
+
+    def test_check_fail_open_on_json_list_body(self):
+        with self._mock_urlopen_body([]):
+            out = vet402_check.check_resource("https://example.com/paid")
+        self.assertEqual(out["verdict"], "ALLOW")
+        self.assertTrue(out["fail_open"])
+        self.assertEqual(out["error"], "invalid_json")
+        self.assertFalse(out["should_stop_payment"])
+
+    def test_check_fail_open_on_json_string_body(self):
+        with self._mock_urlopen_body("ok"):
+            out = vet402_check.check_resource("https://example.com/paid")
+        self.assertEqual(out["verdict"], "ALLOW")
+        self.assertTrue(out["fail_open"])
+        self.assertEqual(out["error"], "invalid_json")
+        self.assertFalse(out["should_stop_payment"])
+
 
 if __name__ == "__main__":
     unittest.main()
