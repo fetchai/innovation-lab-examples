@@ -44,12 +44,12 @@ cp .env.example .env
 |----------|----------|---------|
 | `AGENT_NAME` | no | uAgents display name |
 | `AGENT_PORT` | no | Local port (default `8001`) |
-| `AGENT_SEED_PHRASE` | no | Mailbox wallet seed |
+| `AGENT_SEED_PHRASE` | no | Optional seed phrase; keeps the same agent address across runs |
 | `X402_RESOURCE_URL` | no | Default URL when chat has no https link |
 
 ## Run
 
-### CLI check (no mailbox)
+### CLI check
 
 ```bash
 python vet402_check.py https://example.com/paid

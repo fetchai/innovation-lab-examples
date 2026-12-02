@@ -106,7 +106,6 @@ agent = Agent(
     name=os.getenv("AGENT_NAME", "vet402-check-demo"),
     port=int(os.getenv("AGENT_PORT", "8001")),
     seed=os.getenv("AGENT_SEED_PHRASE", None),
-    mailbox=True,
 )
 
 agent.include(chat_proto, publish_manifest=True)
