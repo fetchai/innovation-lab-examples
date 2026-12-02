@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import payment_buyer  # noqa: E402
 import vet402_check  # noqa: E402
 
 
@@ -103,6 +105,30 @@ class Vet402CheckTests(unittest.TestCase):
                 self.assertTrue(out["fail_open"])
                 self.assertEqual(out["error"], "network_error")
                 self.assertFalse(out["should_stop_payment"])
+
+    def _commit(self, verdict):
+        result = {"verdict": verdict, "should_stop_payment": verdict == "BLOCK"}
+        with (
+            mock.patch.object(payment_buyer, "check_resource", return_value=result),
+            mock.patch.object(payment_buyer, "format_summary", return_value=verdict),
+        ):
+            return payment_buyer.demo_commit_after_check(
+                seller_address="agent1seller",
+                resource_url="https://example.com/paid",
+                logger=logging.getLogger("test"),
+            )
+
+    def test_commit_payment_is_built_unless_block(self):
+        for verdict in ("ALLOW", "WARN"):
+            with self.subTest(verdict=verdict):
+                may_pay, _, commit = self._commit(verdict)
+                self.assertTrue(may_pay)
+                self.assertEqual(commit.recipient, "agent1seller")
+
+    def test_commit_payment_is_withheld_on_block(self):
+        may_pay, _, commit = self._commit("BLOCK")
+        self.assertFalse(may_pay)
+        self.assertIsNone(commit)
 
 
 if __name__ == "__main__":

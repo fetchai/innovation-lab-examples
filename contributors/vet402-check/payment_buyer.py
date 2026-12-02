@@ -60,6 +60,7 @@ def demo_commit_after_check(
 
     msg = CommitPayment(
         transaction_id=transaction_id,
+        recipient=seller_address,
         funds=Funds(currency="USDC", amount="0.001", payment_method="skyfire"),
     )
     logger.info(

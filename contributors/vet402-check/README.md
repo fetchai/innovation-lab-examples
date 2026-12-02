@@ -61,7 +61,7 @@ python vet402_check.py https://example.com/paid
 python agent.py
 ```
 
-Send a chat message with an `https://` URL (or prefix `check `). The agent returns the verdict and whether a **demo** `CommitPayment` would proceed.
+To send it one message without Agentverse, run `python local_chat.py "check https://example.com/paid"` instead of `agent.py` (it starts the agent and a client in one process and prints the reply). Send a chat message with an `https://` URL (or prefix `check `). The agent returns the verdict and whether a **demo** `CommitPayment` would proceed.
 
 ## Expected output
 
