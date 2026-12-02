@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import sys
 import unittest
@@ -91,6 +92,17 @@ class Vet402CheckTests(unittest.TestCase):
         self.assertTrue(out["fail_open"])
         self.assertEqual(out["error"], "invalid_json")
         self.assertFalse(out["should_stop_payment"])
+
+    def test_check_fail_open_on_http_client_errors(self):
+        for exc in (http.client.IncompleteRead(b""), http.client.BadStatusLine("x")):
+            with (
+                self.subTest(exc=type(exc).__name__),
+                mock.patch("urllib.request.urlopen", side_effect=exc),
+            ):
+                out = vet402_check.check_resource("https://example.com/paid")
+                self.assertTrue(out["fail_open"])
+                self.assertEqual(out["error"], "network_error")
+                self.assertFalse(out["should_stop_payment"])
 
 
 if __name__ == "__main__":

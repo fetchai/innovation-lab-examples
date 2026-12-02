@@ -11,6 +11,7 @@ fail-open when the check cannot be completed):
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -56,7 +57,7 @@ def fetch_check_payload(url: str) -> Tuple[Optional[Dict[str, Any]], Optional[st
         return None, "invalid_json"
     except TimeoutError:
         return None, "timeout"
-    except OSError:
+    except (OSError, http.client.HTTPException):
         return None, "network_error"
 
 

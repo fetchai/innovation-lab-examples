@@ -34,7 +34,9 @@ def evaluate_before_commit(resource_url: str, logger) -> Tuple[bool, Dict[str, A
     if verdict == "WARN":
         logger.warning(f"[vet402] WARN — review evidence before paying. {summary}")
     elif result.get("fail_open"):
-        logger.info(f"[vet402] Check unavailable — fail-open (payment may proceed). {summary}")
+        logger.info(
+            f"[vet402] Check unavailable — fail-open (payment may proceed). {summary}"
+        )
     else:
         logger.info(f"[vet402] {summary}")
 
