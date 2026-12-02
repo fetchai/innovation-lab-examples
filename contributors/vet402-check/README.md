@@ -73,6 +73,10 @@ vet402 verdict: WARN | not_in_catalog
 
 Chat example includes `Checked: …`, verdict line, optional `Diagnose:` URL, and `CommitPayment: would proceed in demo mode …` unless BLOCK.
 
+## Demo
+
+![Output of the CLI check and one local chat message](./assets/demo.png)
+
 ## Payment policy (buyer)
 
 | Situation | Verdict | CommitPayment |
