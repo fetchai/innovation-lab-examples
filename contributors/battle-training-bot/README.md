@@ -20,6 +20,8 @@ verified live 2026-11-19):
 - **Full mode (needs a key):** register a bot, upload your controller,
   run an unrated scrimmage against a house bot, read the match result, and
   optionally enrol the bot in a sponsored cup.
+- **Matches mode (no key):** list a bot's recent sets with opponents,
+  set score, end reason, and watch/replay URLs.
 
 - **Tech stack:** `Python`, `MCP`, `httpx2`
 - **Status:** `demo` (the demo mode was run against the live server; the
@@ -33,11 +35,12 @@ verified live 2026-11-19):
   them by their verified names (`get_started`, `get_starter`,
   `create_bot`, `upload_version`, `scrimmage`, `get_match`, `get_bot`,
   `enrol_ladder`, …).
-- Two honest modes: a read-only demo that needs no account, and a full
-  loop that creates/uploads/battles a real bot.
+- Three honest modes: a read-only demo that needs no account, a full
+  loop that creates/uploads/battles a real bot, and a read-only
+  recent-match history for any bot.
 - Defensive JSON parsing: if the arena ever changes a response shape, the
   agent prints the raw payload instead of crashing.
-- Offline unit tests (`tests/test_agent.py`, 10 tests, no network).
+- Offline unit tests (`tests/test_agent.py`, 17 tests, no network).
 
 ## Prerequisites
 
@@ -100,6 +103,12 @@ python agent.py --mode full --bot my-battle-bot --label v2 \
 - `--seed`: map seed for the scrimmage (u32). Omit for a random map.
 - `--enrol`: cup/theater ladder slug to enrol in after the scrimmage.
 
+Check any bot's recent matches (read-only, no key needed):
+
+```
+python agent.py --mode matches --bot my-battle-bot --limit 5
+```
+
 ## Expected Output
 
 Demo mode (live run, 2026-11-19 — ladder numbers change daily):
@@ -146,9 +155,10 @@ Example bot built with this flow:
 
 ```
 agent.py --(Streamable HTTP, mcp SDK)--> https://api.battle.training/mcp
-        --mode demo-->  get_started, get_starter, get_ladder, get_bot
-        --mode full-->  whoami, create_bot, upload_version,
-                        scrimmage, get_match (poll), get_bot, enrol_ladder
+        --mode demo-->    get_started, get_starter, get_ladder, get_bot
+        --mode full-->    whoami, create_bot, upload_version,
+                          scrimmage, get_match (poll), get_bot, enrol_ladder
+        --mode matches--> list_matches
 ```
 
 - `agent.py` — the whole agent (CLI, MCP session, demo + full loops).
