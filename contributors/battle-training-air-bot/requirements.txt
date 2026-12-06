@@ -1,0 +1,3 @@
+# No Python dependencies — the controller is plain JavaScript and the
+# local test runner needs only Node.js 18+. pytest is only needed to run
+# the wrapper tests in tests/ (install it separately if you want them).
