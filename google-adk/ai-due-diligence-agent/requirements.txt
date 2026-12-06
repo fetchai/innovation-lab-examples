@@ -68,7 +68,7 @@ ecdsa==0.19.2
     #   uagents-core
 fastapi==0.165.0
     # via google-adk
-filelock==4.2.12
+filelock==4.3.0
     # via
     #   python-discovery
     #   virtualenv
