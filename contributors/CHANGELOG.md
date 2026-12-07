@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `contributors/` folder and contribution guide for community agent examples
 - `contributors/community_agent/` — moved from repository root; AI community growth agent for events and hackathons
 - `battle-training-bot/`: Added battle.training MCP agent — drives the arena's official MCP server (21 tools) to create/upload a tank-battle bot, run unrated scrimmages and report ladder results (@4ntonn)
+- `battle-training-space-bot/`: Added battle.training Space theater (Season 1) MCP agent — drives the arena's official MCP server (21 tools) to fetch the Space starter controller, peek at the Space ladder, and create/upload/scrimmage/enrol a probe bot (@deniart865)
 ### Fixed
 - Fixed sandbox validation in `scan_directory` to properly reject paths outside the demo sandbox using `Path.relative_to()` (#159)
 - `contributors/news-summarizer-agent/` — beginner-friendly agent that fetches top headlines via NewsAPI and summarizes them with ASI:One; now a uAgent with Chat Protocol support
