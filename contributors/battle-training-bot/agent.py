@@ -6,11 +6,15 @@ seed-generated terrain. This example drives the whole loop through the
 arena's official MCP server (Streamable HTTP) with the standard ``mcp``
 Python SDK — no hand-rolled wrapper, no unofficial API.
 
-Two modes:
+Modes:
 
 ``demo`` (default, no key needed — read-only):
     get_started -> get_starter (saved as ``controller.js``) -> get_ladder
     (top 5) -> get_bot (the current #1 bot) and a short report.
+
+``replays`` (no key needed — read-only):
+    Look up a single public match by ID and print a viewing link and a
+    downloadable replay link for each completed game in the match.
 
 ``full`` (needs ``BATTLE_TRAINING_API_KEY``):
     whoami -> create_bot (only if the name is free) -> upload_version
@@ -35,6 +39,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -51,6 +56,7 @@ STARTER_FILENAME = "controller.js"
 DEFAULT_VS = "house:hunter"  # unrated scrimmage vs the hunter house bot
 POLL_INTERVAL_S = 5
 POLL_MAX_TRIES = 12  # ~60 s; scrimmages usually finish much faster
+PUBLIC_MATCH_ID = re.compile(r"m_[0-9a-f]{12}")
 
 
 def _text_of(result) -> str:
@@ -135,6 +141,35 @@ async def demo(session: ClientSession) -> None:
             summarize_bot(try_json(await call(session, "get_bot", {"name": top_bot})))
         )
     print("\nDemo done. Next: create an account key and run --mode full.")
+
+
+async def show_replay_links(session: ClientSession, match_id: str) -> None:
+    """Use only the public match ID and game numbers to construct replay links."""
+    match = try_json(await call(session, "get_match", {"id": match_id}))
+    if not isinstance(match, dict) or match.get("id") != match_id:
+        raise RuntimeError("The arena did not return the requested match.")
+    if match.get("status") != "done":
+        raise RuntimeError("Replays are available after the match is complete.")
+
+    games = match.get("games")
+    if not isinstance(games, list):
+        raise RuntimeError("This match has no per-game replay data.")
+    game_numbers = {
+        game["g"]
+        for game in games
+        if isinstance(game, dict) and type(game.get("g")) is int and game["g"] > 0
+    }
+    if not game_numbers:
+        raise RuntimeError("This match has no per-game replay data.")
+
+    print(f"Public replays for {match_id}")
+    for game in sorted(game_numbers):
+        print(
+            f"  Game {game}: https://battle.training/watch?match={match_id}&game={game}"
+        )
+        print(
+            f"    Data: https://api.battle.training/api/replays/{match_id}.jsonl?game={game}"
+        )
 
 
 async def full(session: ClientSession, args: argparse.Namespace) -> None:
@@ -242,16 +277,18 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """CLI: demo is the default; full needs a key and a bot name."""
+    """CLI: demo is the default; replays accepts a public match ID."""
     parser = argparse.ArgumentParser(
         description="Battle Training Bot — drive battle.training via its MCP server."
     )
     parser.add_argument(
         "--mode",
-        choices=["demo", "full"],
+        choices=["demo", "replays", "full"],
         default="demo",
-        help="demo: read-only tour (default). full: create/upload/scrimmage.",
+        help="demo: read-only tour (default). replays: look up a public match. "
+        "full: create/upload/scrimmage.",
     )
+    parser.add_argument("--match", help="Public match ID for --mode replays.")
     parser.add_argument("--bot", help="Bot name for --mode full (3-32 chars).")
     parser.add_argument(
         "--controller",
@@ -275,13 +312,22 @@ def build_parser() -> argparse.ArgumentParser:
 
 async def amain(argv=None) -> None:
     """Connect to the official MCP server and run the requested mode."""
-    load_dotenv()
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.mode == "replays" and (
+        not args.match or not PUBLIC_MATCH_ID.fullmatch(args.match)
+    ):
+        parser.error("--mode replays requires --match m_<12 lowercase hex digits>")
+    if args.mode != "replays":
+        load_dotenv()
     client = httpx2.AsyncClient(headers={"User-Agent": USER_AGENT})
     async with streamable_http_client(MCP_URL, http_client=client) as streams:
         read, write = streams[0], streams[1]
         async with ClientSession(read, write) as session:
             await session.initialize()
+            if args.mode == "replays":
+                await show_replay_links(session, args.match)
+                return
             tools = await session.list_tools()
             print(f"Connected to {MCP_URL} — {len(tools.tools)} tools available.\n")
             if args.mode == "demo":
