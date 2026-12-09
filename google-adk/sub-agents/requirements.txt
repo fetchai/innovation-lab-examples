@@ -111,7 +111,7 @@ google-crc32c==1.9.1
     # via
     #   google-cloud-storage
     #   google-resumable-media
-google-genai==2.34.0
+google-genai==3.7.0
     # via google-adk
 google-resumable-media==2.11.0
     # via google-cloud-storage
