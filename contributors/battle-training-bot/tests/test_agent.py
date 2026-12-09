@@ -162,3 +162,115 @@ def test_full_mode_scrimmage_non_json_does_not_crash(monkeypatch, tmp_path):
     args = agent.build_parser().parse_args(["--mode", "full", "--bot", "x"])
     asyncio.run(agent.full(session=session, args=args))  # must not raise
     assert "get_match" not in session.calls
+
+
+def test_summarize_bot_error_payload():
+    # Live server shape for an unregistered name (verified 2026-12-04):
+    # a normal result carrying {"error": "not_found"}, not an MCP error.
+    out = agent.summarize_bot({"error": "not_found"})
+    assert "not_found" in out
+
+
+def test_full_mode_creates_bot_when_not_found(monkeypatch, tmp_path):
+    # Regression: get_bot answers {"error": "not_found"} with isError
+    # unset, so full() must treat the payload — not just a raised tool
+    # error — as "bot does not exist" and call create_bot. Before the
+    # fix, every new bot was mistaken for an existing one and
+    # upload_version ran against a bot that was never created.
+    import asyncio
+
+    monkeypatch.setenv("BATTLE_TRAINING_API_KEY", "fake-key-for-test")
+    monkeypatch.chdir(tmp_path)
+    Path("controller.js").write_text("// fake controller", encoding="utf-8")
+    script = {
+        "whoami": _FakeResult('{"ok": true}'),
+        "get_bot": _FakeResult('{"error": "not_found"}'),
+        "create_bot": _FakeResult("created"),
+        "upload_version": _FakeResult("uploaded"),
+        "scrimmage": _FakeResult("plain text, not json"),
+    }
+    session = _FakeSession(script)
+    args = agent.build_parser().parse_args(["--mode", "full", "--bot", "newbot"])
+    asyncio.run(agent.full(session=session, args=args))  # must not raise
+    assert "create_bot" in session.calls
+    assert session.calls.index("create_bot") < session.calls.index("upload_version")
+
+
+def _live_match_payload():
+    # Trimmed from a real get_match response (verified live 2026-12-04):
+    # bots under a/b, combat stats under stats[] aligned with [a, b].
+    return {
+        "id": "m_test123",
+        "ladder": "payday-cup-dec-2026",
+        "status": "done",
+        "reason": "set 1-1",
+        "winner": None,
+        "score": [17989, 18259],
+        "a": {"bot": "alpha", "version": "v2"},
+        "b": {"bot": "beta", "version": "v6"},
+        "stats": [
+            {"fires": 21, "hits": 11, "damageDealt": 365},
+            {"fires": 7, "hits": 3, "damageDealt": 120},
+        ],
+        "watch_url": "https://battle.training/watch?match=m_test123",
+        "replay_url": "https://api.battle.training/api/replays/m_test123.jsonl",
+    }
+
+
+def test_summarize_match_live_shape():
+    lines = agent.summarize_match(_live_match_payload())
+    joined = "\n".join(lines)
+    assert "alpha (v2): damage 365, fires 21, hits 11" in joined
+    assert "beta (v6): damage 120, fires 7, hits 3" in joined
+    assert "winner: draw" in joined
+    assert "https://battle.training/watch?match=m_test123" in joined
+
+
+def test_summarize_match_winner_and_unknown_shape():
+    payload = _live_match_payload()
+    payload["winner"] = 1
+    assert "winner: beta" in "\n".join(agent.summarize_match(payload))
+    # Unknown shapes fall back to a raw dump instead of crashing.
+    assert "unexpected" in agent.summarize_match({"unexpected": True})[0]
+    assert agent.summarize_match("raw text") == ["raw text"]
+
+
+def test_summarize_match_line_marks_result():
+    match = _live_match_payload()
+    line = agent.summarize_match_line(match, "alpha")
+    assert "m_test123" in line and "alpha vs beta" in line
+    assert "17989-18259" in line and " D " in f" {line} "
+    match["winner"] = 0
+    assert " W " in f" {agent.summarize_match_line(match, 'alpha')} "
+    assert " L " in f" {agent.summarize_match_line(match, 'beta')} "
+    # A bot that is not a side gets no W/L/D mark.
+    assert " W " not in f" {agent.summarize_match_line(match, 'gamma')} "
+
+
+def test_parser_matches_mode():
+    args = agent.build_parser().parse_args(
+        ["--mode", "matches", "--bot", "my-bot", "--limit", "5"]
+    )
+    assert args.mode == "matches"
+    assert args.bot == "my-bot"
+    assert args.limit == 5
+    assert agent.build_parser().parse_args([]).limit == 10
+
+
+def test_matches_mode_lists_matches(capsys):
+    import asyncio
+
+    script = {
+        "list_matches": _FakeResult(
+            '{"matches": ['
+            '{"id": "m_1", "ladder": "public", "status": "done",'
+            ' "winner": 0, "score": [10, 5], "reason": "set 2-0",'
+            ' "a": {"bot": "my-bot"}, "b": {"bot": "rival"},'
+            ' "watch_url": "https://battle.training/watch?match=m_1"}]}'
+        )
+    }
+    session = _FakeSession(script)
+    args = agent.build_parser().parse_args(["--mode", "matches", "--bot", "my-bot"])
+    asyncio.run(agent.matches(session=session, args=args))
+    out = capsys.readouterr().out
+    assert "m_1" in out and "my-bot vs rival" in out and " W " in f" {out} "
