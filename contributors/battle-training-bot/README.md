@@ -13,17 +13,22 @@ coding agents — using the arena's **official MCP server** and the standard
 You write a JavaScript controller that drafts a squad of vehicles and fights
 24/7 on seed-generated terrain. This agent drives the whole loop through the
 arena's official MCP server (`https://api.battle.training/mcp`, 21 tools,
-verified live 2026-11-19):
+verified live 2026-12-11):
 
 - **Demo mode (no key):** read the onboarding guide, fetch the official
   starter controller, and peek at the public ladder.
 - **Full mode (needs a key):** register a bot, upload your controller,
   run an unrated scrimmage against a house bot, read the match result, and
   optionally enrol the bot in a sponsored cup.
+- **Season 3 (since 1 Dec 2026):** the arena runs rules `s3.0.1` — new
+  nature/city/giant-bridge terrain, class-8 buildings are impassable, and
+  every upload is smoke-tested on all three map families before it becomes
+  active. Use `--theater` to pick a theater and `--version` to scrimmage a
+  specific version of your bot (see "Run the Agent" below).
 
 - **Tech stack:** `Python`, `MCP`, `httpx2`
 - **Status:** `demo` (the demo mode was run against the live server; the
-  write loop follows the live tool schemas, verified 2026-11-19)
+  write loop follows the live tool schemas, verified 2026-12-11)
 
 ## Features
 
@@ -92,13 +97,23 @@ Useful flags for `--mode full`:
 ```
 python agent.py --mode full --bot my-battle-bot --label v2 \
   --controller ./controller.js --vs house:brawler --seed 12345 \
-  --enrol promotedby-cup-nov-2026
+  --theater sub --version v3 --enrol payday-cup-dec-2026
 ```
 
 - `--vs`: scrimmage opponent — a bot name, `house:brawler|holder|random|hunter`,
   or a Bench panel member `R1`..`R5` (default: `house:hunter`).
 - `--seed`: map seed for the scrimmage (u32). Omit for a random map.
-- `--enrol`: cup/theater ladder slug to enrol in after the scrimmage.
+- `--theater`: theater for the starter and the scrimmage — `armor`
+  (default), `sub`, `air`, or `space`. The scrimmage tool only accepts
+  `armor`/`sub`; for `air`/`space` the theater is not forwarded to
+  scrimmage. Demo mode (`python agent.py --theater sub`) fetches the
+  starter for that theater instead of the Armor one.
+- `--version`: bot version label to scrimmage with (the scrimmage
+  tool's `version`: one of your versions by label). Omit to scrimmage
+  the latest uploaded version.
+- `--enrol`: cup/theater ladder slug to enrol in after the scrimmage
+  (e.g. `payday-cup-dec-2026`). Cup slugs change every month — check
+  https://battle.training/cup for the cup that is currently running.
 
 ## Expected Output
 

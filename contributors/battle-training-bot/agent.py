@@ -16,7 +16,16 @@ Two modes:
     whoami -> create_bot (only if the name is free) -> upload_version
     (your ``controller.js``) -> scrimmage vs a house bot -> poll get_match
     until the set is done -> get_bot report. ``--enrol <ladder-slug>``
-    additionally enrols the bot in a cup (e.g. ``promotedby-cup-nov-2026``).
+    additionally enrols the bot in a cup (e.g. ``payday-cup-dec-2026``).
+    Cup slugs change every month — check https://battle.training/cup
+    for the cup that is currently running before enrolling.
+
+``--theater`` picks the theater for the starter and the scrimmage
+(armor/sub/air/space, default armor). Note the scrimmage tool only
+accepts ``armor`` and ``sub`` — for ``air``/``space`` the theater is
+simply not forwarded to scrimmage. ``--version`` is the label of the
+bot version to scrimmage with (the ``version`` argument of the
+scrimmage tool: one of your versions by label).
 
 Typical first run::
 
@@ -25,8 +34,11 @@ Typical first run::
     cp .env.example .env             # fill in BATTLE_TRAINING_API_KEY
     python agent.py --mode full --bot my-battle-bot --label v1
 
-Tool names and argument shapes were verified live against
-https://api.battle.training/mcp on 2026-11-19 (21 tools). Anything the
+Tool names and argument shapes were re-verified live against
+https://api.battle.training/mcp on 2026-12-11 (21 tools). Season 3
+(since 1 Dec 2026) runs rules ``s3.0.1``: new nature/city/giant-bridge
+terrain, class-8 buildings are impassable, and uploads are smoke-tested
+on all three map families before a version becomes active. Anything the
 arena returns as JSON is parsed defensively — if a response shape ever
 changes, the raw text is printed instead of crashing.
 """
@@ -101,7 +113,7 @@ def summarize_bot(bot: dict) -> str:
     return f"{name}: rating {rating}, W-L-D {wins}-{losses}-{draws}"
 
 
-async def demo(session: ClientSession) -> None:
+async def demo(session: ClientSession, args: argparse.Namespace) -> None:
     """Read-only tour: guide, starter, ladder, and the #1 bot's profile."""
     print("== battle.training — demo (read-only, no key needed) ==\n")
 
@@ -110,7 +122,7 @@ async def demo(session: ClientSession) -> None:
     print("\n".join(guide.splitlines()[:6]))
     print(f"... ({len(guide)} chars total)\n")
 
-    starter = await call(session, "get_starter", {"theater": "armor"})
+    starter = await call(session, "get_starter", {"theater": args.theater})
     Path(STARTER_FILENAME).write_text(starter, encoding="utf-8")
     print(f"--- get_starter -> saved {len(starter)} chars to ./{STARTER_FILENAME}")
     print("Edit it, test it locally, then run --mode full to upload it.\n")
@@ -191,6 +203,15 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
     print(f"    {uploaded[:500]}")
 
     scrimmage_args = {"bot": bot_name, "vs": args.vs, "key": key}
+    if args.version is not None:
+        # "version" is one of your versions by label (max 32 chars).
+        scrimmage_args["version"] = args.version
+    # The scrimmage tool only accepts theater "armor" or "sub" — air and
+    # space run on their own engines and cannot scrimmage through this
+    # tool — so only forward the theater for those two. For air/space the
+    # argument is left out entirely rather than sending an invalid value.
+    if args.theater in ("armor", "sub"):
+        scrimmage_args["theater"] = args.theater
     if args.seed is not None:
         scrimmage_args["seed"] = args.seed
     print(f"--- scrimmage: {bot_name} vs {args.vs} (unrated)")
@@ -264,11 +285,26 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_VS,
         help="Scrimmage opponent: a bot name, house:brawler|holder|random|hunter, or R1..R5.",
     )
+    parser.add_argument(
+        "--theater",
+        choices=["armor", "sub", "air", "space"],
+        default="armor",
+        help="Theater for get_starter (demo) and the scrimmage (full). "
+        "Note the scrimmage tool only accepts armor/sub; for air/space "
+        "the theater is not forwarded to scrimmage.",
+    )
+    parser.add_argument(
+        "--version",
+        default=None,
+        help="Bot version label to scrimmage with in --mode full "
+        "(the scrimmage tool's 'version': one of your versions by label).",
+    )
     parser.add_argument("--seed", type=int, help="Map seed for the scrimmage (u32).")
     parser.add_argument(
         "--enrol",
         help="Cup/theater ladder slug to enrol in after the scrimmage "
-        "(e.g. promotedby-cup-nov-2026).",
+        "(e.g. payday-cup-dec-2026 — check https://battle.training/cup "
+        "for the cup that is currently running; slugs change monthly).",
     )
     return parser
 
@@ -285,7 +321,7 @@ async def amain(argv=None) -> None:
             tools = await session.list_tools()
             print(f"Connected to {MCP_URL} — {len(tools.tools)} tools available.\n")
             if args.mode == "demo":
-                await demo(session)
+                await demo(session, args)
             else:
                 await full(session, args)
 
