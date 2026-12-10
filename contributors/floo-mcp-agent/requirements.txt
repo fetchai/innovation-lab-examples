@@ -1,0 +1,11 @@
+uagents==0.26.1
+uagents-core==0.4.12
+
+# MCP (Model Context Protocol) client
+mcp==2.3.0
+
+# HTTP client for the Streamable HTTP MCP transport
+httpx==0.28.1
+
+# Environment variable management
+python-dotenv==1.2.4
