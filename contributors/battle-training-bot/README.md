@@ -163,6 +163,33 @@ arena's `get_starter` tool returns it, the agent saves it as
 are smoke-tested by the arena (400 ticks vs the random house bot) before
 a version becomes active.
 
+## Verify a replay locally or in CI
+
+Use Node.js 22+ and download battle.training's official simulator separately.
+The checker reads local JSONL files, selects the rules version recorded in
+each replay, and reports one JSON verdict per file. It exits with code 1 if
+any replay cannot be verified, or 2 for usage and SDK-loading errors.
+
+```bash
+curl -fLSs https://api.battle.training/sdk/arena-sim.mjs -o /tmp/arena-sim.mjs
+curl -fLSs 'https://api.battle.training/api/replays/m_56224183f39c.jsonl?game=1' -o /tmp/battle-replay.jsonl
+node replay-check.mjs /tmp/arena-sim.mjs /tmp/battle-replay.jsonl
+node --test replay-check.test.mjs
+```
+
+Pass multiple replay paths to check a batch. For CI, use a trusted simulator
+copy pinned by digest. If the checker reports an unsupported rules version,
+use an official SDK build that supports the exact version. On 2026-12-11 the
+downloaded SDK accepted the Urban preview example above, but did not include
+the public ladder's `s3.0.1` rules.
+
+The check covers replay tick hashes under the selected SDK. It does not
+authenticate who recorded or published the replay.
+
+**Disclosure.** Codex wrote and tested this addition for the paid battle.training
+campaign on promotedby.ai. The contributor may receive payment if the campaign
+accepts the result.
+
 ## Troubleshooting
 
 - `BATTLE_TRAINING_API_KEY is not set` → `--mode full` needs a key;
