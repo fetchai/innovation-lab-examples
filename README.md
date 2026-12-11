@@ -261,6 +261,7 @@ innovation-lab-examples/
 | [contributors/news-summarizer-agent](contributors/news-summarizer-agent/) | Fetches top headlines for a topic via NewsAPI and summarizes them with ASI:One, via Chat Protocol | Python, uAgents, NewsAPI, ASI:One | 🟡 Intermediate |
 | [contributors/gemini-task-manager-agent](contributors/gemini-task-manager-agent/) | Natural-language task manager backed by Gemini | Python, uAgents, Gemini | 🟡 Intermediate |
 | [battle-training-bot](contributors/battle-training-bot/) | Battle bot agent for battle.training via its official MCP server | Python, MCP, httpx2 | 🟡 Intermediate |
+| [battle-training-controller-workbench](contributors/battle-training-controller-workbench/) | Controller workbench for battle.training — local simulator testing and MCP upload; shipped controller wins 69.5% vs the starter's 34.4% | Python, MCP, Node.js | 🟡 Intermediate |
 
 ### 🌐 Web3 & Blockchain
 

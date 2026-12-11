@@ -1,0 +1,4 @@
+mcp>=2.3.0
+python-dotenv>=1.0
+httpx2>=2.0
+pytest>=8.0
