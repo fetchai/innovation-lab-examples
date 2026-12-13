@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -389,6 +390,16 @@ class TuneError(RuntimeError):
     """Raised when the controller cannot be tuned without guessing."""
 
 
+def same_file(first: "os.PathLike[str] | str", second: "os.PathLike[str] | str") -> bool:
+    """True when two paths reach the same file, through a symlink or a hard link."""
+    try:
+        if os.path.exists(first) and os.path.exists(second) and os.path.samefile(first, second):
+            return True
+    except OSError:
+        pass
+    return os.path.realpath(first) == os.path.realpath(second)
+
+
 def tune(source: str, profile: str) -> tuple[str, list[dict[str, str]]]:
     """Return a controller variant and the list of knobs that moved."""
     if profile not in PROFILES:
@@ -429,6 +440,11 @@ def build_parser() -> argparse.ArgumentParser:
     tune_cmd.add_argument("--controller", required=True, help="controller.js to patch")
     tune_cmd.add_argument("--out", required=True, help="where to write the variant")
     tune_cmd.add_argument("--profile", default="balanced", choices=PROFILES)
+    tune_cmd.add_argument(
+        "--force",
+        action="store_true",
+        help="overwrite --out when it already exists (never the controller itself)",
+    )
     return parser
 
 
@@ -455,6 +471,13 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(render_markdown(report))
             return 0
+        if same_file(args.controller, args.out):
+            raise TuneError(
+                "--out points at the controller itself (same file, symlink or hard link); "
+                "write the variant somewhere else so the original survives"
+            )
+        if os.path.exists(args.out) and not args.force:
+            raise TuneError(f"{args.out} already exists; pass --force to overwrite it")
         source = open(args.controller, encoding="utf-8").read()
         tuned, changes = tune(source, args.profile)
         with open(args.out, "w", encoding="utf-8") as handle:
