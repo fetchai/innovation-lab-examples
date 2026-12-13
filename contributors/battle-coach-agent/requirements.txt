@@ -1,0 +1,1 @@
+# No third-party dependencies: the coach uses the Python standard library only.
