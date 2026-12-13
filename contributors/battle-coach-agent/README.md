@@ -53,6 +53,8 @@ curl -s https://api.battle.training/starters/controller.js -o controller.js
 python coach.py tune --controller controller.js --out controller-v2.js --profile defensive
 ```
 
+`--out` must be a different file from `--controller` and must not exist yet, unless you pass `--force`.
+
 ## Expected Output
 
 ```text
@@ -101,6 +103,7 @@ python -m unittest discover -s tests -v
 - No key, no writes, no account changes. The coach reads what the ladder already publishes.
 - No secrets in the code; `.env.example` carries empty placeholders only.
 - `tune` never edits your file in place: it writes a new one, and refuses when the constants it knows are missing.
+- `tune` refuses an `--out` that reaches the same file as `--controller`, including through a symlink or a hard link, so a mistyped command cannot overwrite the controller you were about to improve. An existing `--out` file is only replaced when you pass `--force`.
 
 ## License
 
