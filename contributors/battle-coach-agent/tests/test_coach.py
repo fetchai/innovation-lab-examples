@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -124,6 +126,58 @@ class TuneTests(unittest.TestCase):
     def test_unknown_profile_is_refused(self):
         with self.assertRaises(coach.TuneError):
             coach.tune(STARTER, "reckless")
+
+
+class TuneCliTests(unittest.TestCase):
+    """The command line must never destroy the file it was given."""
+
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.dir = Path(holder.name)
+        self.controller = self.dir / "controller.js"
+        self.controller.write_text(STARTER, encoding="utf-8")
+
+    def run_tune(self, out, *extra):
+        return coach.main(
+            ["tune", "--controller", str(self.controller), "--out", str(out), *extra]
+        )
+
+    def assert_untouched(self):
+        self.assertEqual(self.controller.read_text(encoding="utf-8"), STARTER)
+
+    def test_out_pointing_at_the_controller_is_refused(self):
+        self.assertEqual(self.run_tune(self.controller), 1)
+        self.assert_untouched()
+
+    def test_a_symlink_to_the_controller_is_refused(self):
+        link = self.dir / "link.js"
+        os.symlink(self.controller, link)
+        self.assertEqual(self.run_tune(link), 1)
+        self.assert_untouched()
+
+    def test_a_hard_link_to_the_controller_is_refused(self):
+        link = self.dir / "hard.js"
+        os.link(self.controller, link)
+        self.assertEqual(self.run_tune(link), 1)
+        self.assert_untouched()
+
+    def test_an_existing_output_needs_force(self):
+        out = self.dir / "v2.js"
+        out.write_text("// keep me\n", encoding="utf-8")
+        self.assertEqual(self.run_tune(out), 1)
+        self.assertEqual(out.read_text(encoding="utf-8"), "// keep me\n")
+        self.assertEqual(self.run_tune(out, "--force"), 0)
+        self.assertIn("profile balanced", out.read_text(encoding="utf-8"))
+        self.assert_untouched()
+
+    def test_a_new_output_is_written(self):
+        out = self.dir / "v2.js"
+        self.assertEqual(self.run_tune(out, "--profile", "defensive"), 0)
+        written = out.read_text(encoding="utf-8")
+        self.assertIn("profile defensive", written)
+        self.assertIn("spec.gun.maxRange * 0.55", written)
+        self.assert_untouched()
 
 
 if __name__ == "__main__":
