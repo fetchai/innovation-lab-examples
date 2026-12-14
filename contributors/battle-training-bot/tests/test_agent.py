@@ -6,6 +6,8 @@ Run:  python -m pytest tests/ -q
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import agent
@@ -19,6 +21,8 @@ def test_parser_defaults_to_demo():
     assert args.vs == "house:hunter"
     assert args.seed is None
     assert args.enrol is None
+    assert args.theater == "armor"
+    assert args.version is None
 
 
 def test_parser_full_mode_flags():
@@ -35,7 +39,11 @@ def test_parser_full_mode_flags():
             "--seed",
             "12345",
             "--enrol",
-            "promotedby-cup-nov-2026",
+            "payday-cup-dec-2026",
+            "--theater",
+            "sub",
+            "--version",
+            "v3",
         ]
     )
     assert args.mode == "full"
@@ -43,7 +51,9 @@ def test_parser_full_mode_flags():
     assert args.label == "v2"
     assert args.vs == "house:brawler"
     assert args.seed == 12345
-    assert args.enrol == "promotedby-cup-nov-2026"
+    assert args.enrol == "payday-cup-dec-2026"
+    assert args.theater == "sub"
+    assert args.version == "v3"
 
 
 def test_try_json_parses_and_falls_back():
@@ -135,9 +145,11 @@ class _FakeSession:
     def __init__(self, script):
         self._script = script
         self.calls = []
+        self.call_args = []  # (tool name, args) in call order
 
     async def call_tool(self, name, args):
         self.calls.append(name)
+        self.call_args.append((name, args))
         return self._script[name]
 
 
@@ -162,3 +174,72 @@ def test_full_mode_scrimmage_non_json_does_not_crash(monkeypatch, tmp_path):
     args = agent.build_parser().parse_args(["--mode", "full", "--bot", "x"])
     asyncio.run(agent.full(session=session, args=args))  # must not raise
     assert "get_match" not in session.calls
+
+
+def test_demo_uses_chosen_theater():
+    # demo() must forward --theater to get_starter (Season 3: the starter
+    # is theater-specific; the old code hardcoded "armor").
+    import asyncio
+
+    script = {
+        "get_started": _FakeResult("# guide"),
+        "get_starter": _FakeResult("// starter"),
+        "get_ladder": _FakeResult('{"entries": []}'),
+    }
+    session = _FakeSession(script)
+    args = agent.build_parser().parse_args(["--theater", "sub"])
+    asyncio.run(agent.demo(session, args))
+    starter_calls = [a for n, a in session.call_args if n == "get_starter"]
+    assert starter_calls == [{"theater": "sub"}]
+
+
+def _full_script():
+    # Script for a full() run where the bot already exists and the
+    # scrimmage returns non-JSON text (poll skipped, like the regression
+    # test above) — enough to inspect the scrimmage arguments.
+    return {
+        "whoami": _FakeResult('{"ok": true}'),
+        "get_bot": _FakeResult(
+            '{"name": "x", "rating": 100, "wins": 0, "losses": 0, "draws": 0}'
+        ),
+        "upload_version": _FakeResult("uploaded"),
+        "scrimmage": _FakeResult("plain text, not json"),
+    }
+
+
+def test_full_forwards_theater_and_version_to_scrimmage(monkeypatch, tmp_path):
+    import asyncio
+
+    monkeypatch.setenv("BATTLE_TRAINING_API_KEY", "fake-key-for-test")
+    monkeypatch.chdir(tmp_path)
+    Path("controller.js").write_text("// fake controller", encoding="utf-8")
+    session = _FakeSession(_full_script())
+    args = agent.build_parser().parse_args(
+        ["--mode", "full", "--bot", "x", "--theater", "sub", "--version", "v3"]
+    )
+    asyncio.run(agent.full(session=session, args=args))
+    scrimmage = [a for n, a in session.call_args if n == "scrimmage"]
+    assert len(scrimmage) == 1
+    assert scrimmage[0]["theater"] == "sub"
+    assert scrimmage[0]["version"] == "v3"
+
+
+@pytest.mark.parametrize("theater", ["air", "space"])
+def test_full_omits_theater_for_air_and_space(monkeypatch, tmp_path, theater):
+    # Guard: the scrimmage tool only accepts theater armor/sub. For
+    # air/space the argument must be left out entirely, not sent with an
+    # invalid value. (No --version here, so it must be absent too.)
+    import asyncio
+
+    monkeypatch.setenv("BATTLE_TRAINING_API_KEY", "fake-key-for-test")
+    monkeypatch.chdir(tmp_path)
+    Path("controller.js").write_text("// fake controller", encoding="utf-8")
+    session = _FakeSession(_full_script())
+    args = agent.build_parser().parse_args(
+        ["--mode", "full", "--bot", "x", "--theater", theater]
+    )
+    asyncio.run(agent.full(session=session, args=args))
+    scrimmage = [a for n, a in session.call_args if n == "scrimmage"]
+    assert len(scrimmage) == 1
+    assert "theater" not in scrimmage[0]
+    assert "version" not in scrimmage[0]
