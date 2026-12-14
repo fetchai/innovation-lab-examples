@@ -3,8 +3,12 @@
 Run:  python -m pytest tests/ -q
 """
 
+import asyncio
+import json
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -139,6 +143,41 @@ class _FakeSession:
     async def call_tool(self, name, args):
         self.calls.append(name)
         return self._script[name]
+
+
+def test_public_replays_are_sorted_and_use_official_urls(capsys):
+    match_id = "m_0123456789ab"
+    match = {
+        "id": match_id,
+        "status": "done",
+        "games": [{"g": 2}, {"g": 1, "watch_url": "https://example.invalid/"}],
+    }
+    session = _FakeSession({"get_match": _FakeResult(json.dumps(match))})
+
+    asyncio.run(agent.show_replay_links(session, match_id))
+
+    out = capsys.readouterr().out
+    assert session.calls == ["get_match"]
+    assert out.index("Game 1") < out.index("Game 2")
+    assert f"https://battle.training/watch?match={match_id}&game=1" in out
+    assert f"https://api.battle.training/api/replays/{match_id}.jsonl?game=2" in out
+    assert "example.invalid" not in out
+
+
+def test_unfinished_match_does_not_print_links(capsys):
+    match_id = "m_0123456789ab"
+    match = {"id": match_id, "status": "running", "games": []}
+    session = _FakeSession({"get_match": _FakeResult(json.dumps(match))})
+
+    with pytest.raises(RuntimeError, match="after the match is complete"):
+        asyncio.run(agent.show_replay_links(session, match_id))
+    assert capsys.readouterr().out == ""
+
+
+def test_replay_mode_requires_public_match_id():
+    with pytest.raises(SystemExit) as exc:
+        asyncio.run(agent.amain(["--mode", "replays", "--match", "invalid"]))
+    assert exc.value.code == 2
 
 
 def test_full_mode_scrimmage_non_json_does_not_crash(monkeypatch, tmp_path):

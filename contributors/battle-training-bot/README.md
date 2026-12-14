@@ -79,6 +79,16 @@ Demo first — read-only, saves the official starter controller to
 python agent.py
 ```
 
+Inspect a completed public match without a key. Copy the `m_…` match ID from
+the public match page and run:
+
+```
+python agent.py --mode replays --match m_f33ddc36bc82
+```
+
+The command calls `get_match` once and prints the viewer link and JSONL replay
+link for each game. It creates no account and starts no match.
+
 Then edit `controller.js` (test it locally with the arena SDK first —
 see https://api.battle.training/docs/controller-api.md), and run the full
 loop:
