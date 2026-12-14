@@ -4,7 +4,7 @@ uagents-core==0.4.12
 
 # Google Cloud / BigQuery (from original google-trends-agent ADK sample)
 google-cloud-bigquery>=3.47.1,<4.0.0
-google-auth>=2.63.3
+google-auth>=2.63.5
 
 # ASI:One / OpenAI-compatible client
 openai>=3.63.0
