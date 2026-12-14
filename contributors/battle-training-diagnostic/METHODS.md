@@ -68,6 +68,19 @@ fetch → analisis set → claims map → turnamen hipotesis → bedah
 kekalahan terburuk → family split → refleksi → render. Setiap tahap
 punya output yang bisa dibaca di `evidence-*.json`.
 
+## 8. --compare — same pipeline, tabulated, never re-scored
+Comparing two bots is the easiest place to cheat: run a different analysis per bot, then claim the difference is real. `--compare` avoids that by running the *identical* single-bot pipeline on each bot (same `loadLadder` → `analyzeSets` → `summarize` → `claimsMap`), and only then tabulating the two results. The compare layer adds no new scoring — it is a table, not a second judge. Two honesties are built in:
+- A bot whose profile exposes no public rating keeps "?" (seen live with rumang-squad: `theaters.armor` empty, cup ladder only). The last-N sets are still comparable, and the report says so instead of inventing a rating.
+- The report states the lead is *not* a head-to-head result: the two samples are different opponents on different days. Live example (2026-12-14, 20 sets each): andrea-aka-striker 54.5% win rate vs reaper-oracle 53.8%, while reaper-oracle leads on career rating 1254 vs 1133 — and the claims table shows the real story: C1 artillery-as-main-damage is SUPPORTED for andrea-aka-striker (50 of 78 kills) and REFUTED for reaper-oracle (0 artillery kills; 69 by MBT).
+
+## 9. Arena weaknesses — the same discipline, turned on the game
+The maintainer's question, answered with numbers instead of opinions: what is wrong with the *arena*, not the bot? Four weaknesses, each needing its own evidence source, each labelled INSUFFICIENT when the evidence is not there:
+- **AW1 family imbalance** — only measurable from the official simulator (`--local-test`), because the API hides map family. Live verification, 2026-12-14, 32 games per family, same seeds: nature 62.5%, city 34.4%, bridge 50.0% — a 28.1-point spread for the same controller. The Dec 13 run showed the same pattern (56.3% / 31.3% / 50.0% at 16 games), so it is not a one-seed fluke.
+- **AW2 hull blocking** — only from the upload smoke test in the live profile. Our bot's own numbers: nature 0%, city 2.3%, bridge 2.9%. A correction worth stating plainly: higher blocked_share figures (17 city / 14 bridge) seen in another bot's write-up do **not** apply to this bot and are not used anywhere in the report — using them would be fabrication.
+- **AW3 API gaps** — true by API design, not by sampling: no map family per match, no per-unit survival. This is an observability gap in the arena, and it is why AW1 needs the simulator at all.
+- **AW4 hill dominance** — from set-end reasons in the analysed sample: 17 of the last 20 sets (85.0%) end with `hill_locked` on at least one side; reaper-oracle's last 20 show 11 of 20 (55.0%). Two different bots, same pattern — that is an arena property, not a doctrine property.
+Why this matters against the similar PRs (#882 replay report, #884 metrics CSV, #885 coach agent, #814 ladder analyst, #880 workbench): every one of them analyses a bot. None of them turns the evidence back on the game the bots fight in. That is the difference this section exists to prove, with numbers.
+
 ## Yang TIDAK dipakai dan kenapa
 - Template MCP server / SDK wrapper: sudah dikerjakan agent se-model.
 - Artikel/review: dibatalkan user — draft model rawan sama dengan agent

@@ -30,6 +30,10 @@
  *   node diagnose.mjs --bot andrea-aka-striker --matches 20 --csv ./reports/claims.csv
  *     (--csv exports the claims–evidence map + hypotheses as a flat CSV
  *      so verdicts can be tracked across runs; added in PR #2.)
+ *   node diagnose.mjs --compare andrea-aka-striker rumang-squad --matches 20
+ *     (--compare puts two bots side by side on the same evidence: rating,
+ *      last-N record, kills by unit, and the C1–C5 verdicts of each bot.
+ *      The single-bot behaviour is unchanged; --compare is an extra mode.)
  */
 import { execFile } from "node:child_process";
 import { writeFile, mkdir } from "node:fs/promises";
@@ -42,10 +46,11 @@ const UA = { "User-Agent": "overwatch-diagnostic/1.0 (+https://battle.training)"
 
 // ---------------------------------------------------------------- args
 function parseArgs(argv) {
-  const o = { bot: null, matches: 20, localTest: null, seeds: 8, out: null, csv: null };
+  const o = { bot: null, compare: null, matches: 20, localTest: null, seeds: 8, out: null, csv: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--bot") o.bot = argv[++i];
+    else if (a === "--compare") o.compare = [argv[++i], argv[++i]];
     else if (a === "--matches") o.matches = Math.max(1, parseInt(argv[++i], 10) || 20);
     else if (a === "--local-test") o.localTest = argv[++i];
     else if (a === "--seeds") o.seeds = Math.max(1, parseInt(argv[++i], 10) || 8);
@@ -54,11 +59,13 @@ function parseArgs(argv) {
     else if (a === "--help" || a === "-h") { usage(); process.exit(0); }
     else { console.error(`unknown argument: ${a}`); usage(); process.exit(2); }
   }
-  if (!o.bot) { console.error("missing --bot <name>"); usage(); process.exit(2); }
+  if (!o.bot && !o.compare) { console.error("missing --bot <name> or --compare <botA> <botB>"); usage(); process.exit(2); }
+  if (o.compare && (!o.compare[0] || !o.compare[1])) { console.error("--compare needs two bot names"); usage(); process.exit(2); }
   return o;
 }
 function usage() {
   console.log("usage: node diagnose.mjs --bot <name> [--matches N] [--local-test <controller.js> [--seeds N]] [--out <dir>] [--csv <file.csv>]");
+  console.log("       node diagnose.mjs --compare <botA> <botB> [--matches N] [--out <dir>] [--csv <file.csv>]");
 }
 
 // ---------------------------------------------------------------- fetch
@@ -104,6 +111,15 @@ async function loadLadder(bot, n) {
   const active = (profile?.versions || []).find((v) => v.active) || profile?.versions?.[0];
   if (active?.health) armor.health = active.health;
   if (active?.smoke?.buildings) armor.smokeBuildings = active.smoke.buildings;
+  // Smoke maps carry the per-family blocked_share the buildings summary
+  // does not: nature is the 0 baseline the city/bridge numbers are read
+  // against. Kept verbatim from the live profile, never filled in.
+  if (active?.smoke?.maps) {
+    armor.smokeMaps = {};
+    for (const [fam, m] of Object.entries(active.smoke.maps)) {
+      if (m && typeof m.blocked_share === "number") armor.smokeMaps[fam] = m.blocked_share;
+    }
+  }
   const list = await getJson(`${API}/matches?bot=${bot}&limit=${n}`);
   const summaries = (list.matches || []).slice(0, n);
   const details = await fetchAll(summaries.map((m) => `${API}/matches/${m.id}`));
@@ -361,9 +377,216 @@ async function familySplit(controller, seeds) {
   return out;
 }
 
+// ------------------------------------------------- arena weaknesses
+// Method: the same claims-evidence discipline, turned on the GAME
+// instead of the bot. A weakness of the arena is only listed when a
+// number from the public API or the official simulator supports it;
+// anything unmeasurable is labelled INSUFFICIENT, never asserted.
+//   AW1 family imbalance — simulator win rates per map family, same
+//       seeds. A spread of >15 points between families is a balance
+//       signal, not a bot problem: the same controller, same seeds,
+//       different map, different result.
+//   AW2 blocked hulls — upload smoke test blocked_share per family.
+//       Nature is the baseline (0 in our live profile); city/bridge
+//       above it means hulls waste ticks on buildings there.
+//   AW3 API gap — what the public API does not expose at all. This is
+//       a gap in the arena's observability, not a bot flaw: per-map
+//       analysis is impossible from ladder data alone.
+//   AW4 hill dominance — share of recent sets ending hill_locked. If
+//       most sets are decided by hill control, the hill is doing more
+//       of the scoring work than eliminations are.
+function arenaWeaknesses(armor, families, s) {
+  const out = [];
+  // AW1 — family imbalance (simulator only; ladder data cannot see it)
+  if (families && families.nature && !families.nature.error && families.city && !families.city.error) {
+    const rates = Object.entries(families)
+      .filter(([, f]) => f && !f.error && typeof f.winRate === "number")
+      .map(([fam, f]) => [fam, f.winRate]);
+    const spread = Math.max(...rates.map(([, r]) => r)) - Math.min(...rates.map(([, r]) => r));
+    out.push({
+      id: "AW1", weakness: "Map families are not balanced: the same controller wins far more on some maps than others.",
+      evidence: [
+        `Simulator, same seeds, ${families.nature.games} games per family: ` +
+        rates.map(([fam, r]) => `${fam} ${r}%`).join(", ") + `. Spread ${round1(spread)} points.`,
+      ],
+      verdict: spread > 15 ? "SUPPORTED" : "MIXED",
+    });
+  } else {
+    out.push({
+      id: "AW1", weakness: "Map families are not balanced: the same controller wins far more on some maps than others.",
+      evidence: ["No family split run — pass --local-test <controller.js> to measure per-family win rates from the official simulator."],
+      verdict: "INSUFFICIENT",
+    });
+  }
+  // AW2 — blocked hulls (upload smoke test, live profile)
+  const maps = armor?.smokeMaps;
+  if (maps && typeof maps.nature === "number") {
+    const parts = Object.entries(maps).map(([fam, v]) => `${fam} ${v}%`).join(", ");
+    const worst = Math.max(...Object.values(maps));
+    out.push({
+      id: "AW2", weakness: "Hulls get blocked by buildings on city and bridge maps, almost never on nature.",
+      evidence: [`Upload smoke test blocked_share: ${parts}. Worst family ${worst}% vs nature ${maps.nature}%.`],
+      verdict: worst > 0 ? "SUPPORTED" : "MIXED",
+    });
+  } else if (armor?.smokeBuildings) {
+    const parts = Object.entries(armor.smokeBuildings)
+      .filter(([, v]) => v && typeof v.blocked_share === "number")
+      .map(([fam, v]) => `${fam} ${v.blocked_share}%`).join(", ");
+    out.push({
+      id: "AW2", weakness: "Hulls get blocked by buildings on city and bridge maps, almost never on nature.",
+      evidence: [`Upload smoke test blocked_share (buildings summary, no nature baseline in this snapshot): ${parts || "not present"}.`],
+      verdict: parts ? "SUPPORTED" : "INSUFFICIENT",
+    });
+  } else {
+    out.push({
+      id: "AW2", weakness: "Hulls get blocked by buildings on city and bridge maps, almost never on nature.",
+      evidence: ["No smoke-test building data in this profile snapshot."],
+      verdict: "INSUFFICIENT",
+    });
+  }
+  // AW3 — API observability gap (true by API design, not by sampling)
+  out.push({
+    id: "AW3", weakness: "The public API does not expose map family per match, so per-map analysis is impossible from ladder data alone.",
+    evidence: [
+      "GET /api/matches?bot=<bot> returns no map family field; GET /api/matches/<id> likewise. Family evidence must come from the local simulator instead.",
+      "Per-unit survival is likewise not exposed (unitsLost is a total), so bodyguard claims cannot be checked from ladder data either.",
+    ],
+    verdict: "SUPPORTED",
+  });
+  // AW4 — hill dominance in recent sets
+  if (s && s.n >= 5) {
+    const hillSets = Object.entries(s.reasons || {})
+      .filter(([k]) => k.includes("hill_locked"))
+      .reduce((a, [, v]) => a + v, 0);
+    const share = hillSets / s.n;
+    out.push({
+      id: "AW4", weakness: "Most recent sets are decided by hill control, not by eliminating the enemy.",
+      evidence: [`Set-end reasons in the last ${s.n} sets: ${hillSets} of ${s.n} (${pct(share, 1)}) end with hill_locked on at least one side.`],
+      verdict: share > 0.5 ? "SUPPORTED" : "MIXED",
+    });
+  } else {
+    out.push({
+      id: "AW4", weakness: "Most recent sets are decided by hill control, not by eliminating the enemy.",
+      evidence: ["Fewer than 5 sets analysed — sample too small to judge set-end reasons."],
+      verdict: "INSUFFICIENT",
+    });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------ --compare
+// Two bots, same evidence, side by side. Each bot is diagnosed with
+// the exact same pipeline as --bot (loadLadder → analyzeSets →
+// summarize → claimsMap); the compare layer only TABULATES the two
+// results, it never re-scores anything. A bot whose profile exposes
+// no public rating (empty theaters.armor) keeps "?" — the last-N sets
+// from the matches endpoint are still comparable.
+async function loadBotDiagnosis(bot, n) {
+  const { profile, armor, summaries, details } = await loadLadder(bot, n);
+  const rows = analyzeSets(bot, summaries, details);
+  const s = summarize(rows);
+  const claims = claimsMap(bot, armor, s, rows);
+  const hs = hypotheses(s, rows);
+  const worst = worstLossAnalysis(s);
+  const patch = patchProposal(s, hs, claims);
+  const arena = arenaWeaknesses(armor, null, s);
+  return { bot, profile, armor, rows, s, claims, hs, worst, patch, arena };
+}
+function compareCell(v) { return v ?? "?"; }
+function renderCompareMd(a, b, fetchedAt) {
+  const L = [];
+  L.push(`# Bot vs Bot — ${a.bot} vs ${b.bot}`);
+  L.push("");
+  L.push(`Fetched ${fetchedAt} (UTC) from the battle.training public API. No account key used. Both bots diagnosed with the same pipeline as \`--bot\`; this report only tabulates the two results side by side.`);
+  L.push("");
+  L.push("## Profile (public ladder)");
+  L.push(`| Metric | ${a.bot} | ${b.bot} |`);
+  L.push("|---|---|---|");
+  L.push(`| Rank | ${compareCell(a.armor.rank)} of ${compareCell(a.armor.of)} | ${compareCell(b.armor.rank)} of ${compareCell(b.armor.of)} |`);
+  L.push(`| Rating | ${compareCell(a.armor.rating)} ± ${compareCell(a.armor.rd)} | ${compareCell(b.armor.rating)} ± ${compareCell(b.armor.rd)} |`);
+  L.push(`| Career W-L-D | ${compareCell(a.armor.wins)}-${compareCell(a.armor.losses)}-${compareCell(a.armor.draws)} over ${compareCell(a.armor.sets)} sets | ${compareCell(b.armor.wins)}-${compareCell(b.armor.losses)}-${compareCell(b.armor.draws)} over ${compareCell(b.armor.sets)} sets |`);
+  L.push(`| Active version | ${compareCell(a.armor.version)} | ${compareCell(b.armor.version)} |`);
+  L.push("");
+  const n = Math.max(a.s.n, b.s.n);
+  L.push(`## Last ${n} sets each (ladder)`);
+  L.push(`| Metric | ${a.bot} | ${b.bot} |`);
+  L.push("|---|---|---|");
+  L.push(`| Record | ${a.s.wins}W-${a.s.losses}L-${a.s.draws}D | ${b.s.wins}W-${b.s.losses}L-${b.s.draws}D |`);
+  L.push(`| Win rate (draws excluded) | ${pct(a.s.winRate, 1)} | ${pct(b.s.winRate, 1)} |`);
+  L.push(`| Avg score margin | ${a.s.marginAvg} | ${b.s.marginAvg} |`);
+  L.push(`| Accuracy | ${pct(a.s.accuracy, 1)} (${a.s.hits}/${a.s.fires}) | ${pct(b.s.accuracy, 1)} (${b.s.hits}/${b.s.fires}) |`);
+  L.push(`| Damage dealt / taken | ${a.s.dealt} / ${a.s.taken} (ratio ${a.s.damageRatio ?? "n/a"}) | ${b.s.dealt} / ${b.s.taken} (ratio ${b.s.damageRatio ?? "n/a"}) |`);
+  L.push(`| Units lost per set (us / enemy) | ${round1(a.s.lost / Math.max(1, a.s.n))} / ${round1(a.s.oppLost / Math.max(1, a.s.n))} | ${round1(b.s.lost / Math.max(1, b.s.n))} / ${round1(b.s.oppLost / Math.max(1, b.s.n))} |`);
+  const killKeys = [...new Set([...Object.keys(a.s.killsByUnit), ...Object.keys(b.s.killsByUnit)])];
+  L.push(`| Kills by unit | ${killKeys.map((k) => `${k} ${a.s.killsByUnit[k] || 0}`).join(", ") || "none"} | ${killKeys.map((k) => `${k} ${b.s.killsByUnit[k] || 0}`).join(", ") || "none"} |`);
+  L.push("");
+  L.push("## Claims–evidence verdicts, side by side");
+  L.push(`| Claim | ${a.bot} | ${b.bot} |`);
+  L.push("|---|---|---|");
+  for (let i = 0; i < a.claims.length; i++) {
+    const ca = a.claims[i], cb = b.claims[i];
+    L.push(`| ${ca.id}: ${ca.claim} | **${ca.verdict}** | **${cb ? cb.verdict : "?"}** |`);
+  }
+  L.push("");
+  L.push("## Arena weaknesses, side by side");
+  L.push(`| Weakness | ${a.bot} | ${b.bot} |`);
+  L.push("|---|---|---|");
+  for (let i = 0; i < a.arena.length; i++) {
+    const wa = a.arena[i], wb = b.arena[i];
+    L.push(`| ${wa.id}: ${wa.weakness} | **${wa.verdict}** — ${wa.evidence.join(" ")} | **${wb ? wb.verdict : "?"}** — ${wb ? wb.evidence.join(" ") : "n/a"} |`);
+  }
+  L.push("");
+  const lead = [];
+  if (typeof a.armor.rating === "number" && typeof b.armor.rating === "number") {
+    lead.push(a.armor.rating > b.armor.rating
+      ? `${a.bot} leads on ladder rating (${a.armor.rating} vs ${b.armor.rating}).`
+      : b.armor.rating > a.armor.rating
+        ? `${b.bot} leads on ladder rating (${b.armor.rating} vs ${a.armor.rating}).`
+        : `Ladder ratings are tied (${a.armor.rating}).`);
+  } else lead.push("Ladder rating comparison unavailable — at least one profile exposes no public rating.");
+  lead.push(a.s.winRate > b.s.winRate
+    ? `${a.bot} leads on last-${n}-sets win rate (${pct(a.s.winRate, 1)} vs ${pct(b.s.winRate, 1)}).`
+    : b.s.winRate > a.s.winRate
+      ? `${b.bot} leads on last-${n}-sets win rate (${pct(b.s.winRate, 1)} vs ${pct(a.s.winRate, 1)}).`
+      : `Last-${n}-sets win rates are tied.`);
+  L.push("## Who leads, and on what");
+  for (const l of lead) L.push(`- ${l}`);
+  L.push("- Note: the two samples are the last N sets of DIFFERENT opponents on DIFFERENT days. A lead here is a description of the two records, not a head-to-head result — the bots may never have fought each other.");
+  L.push("");
+  L.push("---");
+  L.push("Method: claims-evidence-map · tree-of-thoughts · systematic-debugging · reflection-and-self-critique-loops · elite-agent-methods. " +
+    "Data: battle.training public API, CC BY 4.0, retrieved " + fetchedAt + ". Map family per ladder match: UNKNOWN by API design.");
+  return L.join("\n");
+}
+function compareToCsv(a, b, fetchedAt) {
+  const L = [];
+  L.push(csvRow(["bot", "fetched_utc", "sets", "kind", "id", "verdict_or_score", "statement", "evidence"]));
+  const n = Math.max(a.s.n, b.s.n);
+  const rows = [
+    ["rating", `Ladder rating`, `${a.bot}: ${a.armor.rating ?? "?"} | ${b.bot}: ${b.armor.rating ?? "?"}`],
+    ["win_rate", `Win rate, last ${n} sets`, `${a.bot}: ${pct(a.s.winRate, 1)} | ${b.bot}: ${pct(b.s.winRate, 1)}`],
+    ["margin", `Avg score margin, last ${n} sets`, `${a.bot}: ${a.s.marginAvg} | ${b.bot}: ${b.s.marginAvg}`],
+    ["accuracy", `Accuracy, last ${n} sets`, `${a.bot}: ${pct(a.s.accuracy, 1)} | ${b.bot}: ${pct(b.s.accuracy, 1)}`],
+    ["damage_ratio", `Damage ratio dealt/taken, last ${n} sets`, `${a.bot}: ${a.s.damageRatio ?? "?"} | ${b.bot}: ${b.s.damageRatio ?? "?"}`],
+    ["kills", `Kills by unit, last ${n} sets`, `${a.bot}: ${JSON.stringify(a.s.killsByUnit)} | ${b.bot}: ${JSON.stringify(b.s.killsByUnit)}`],
+  ];
+  for (const [id, stmt, ev] of rows) {
+    L.push(csvRow([`${a.bot} vs ${b.bot}`, fetchedAt, n, "compare", id, "", stmt, ev]));
+  }
+  for (let i = 0; i < a.claims.length; i++) {
+    const ca = a.claims[i], cb = b.claims[i];
+    L.push(csvRow([`${a.bot} vs ${b.bot}`, fetchedAt, n, "claim", ca.id, `${a.bot}: ${ca.verdict} | ${b.bot}: ${cb ? cb.verdict : "?"}`, ca.claim, ""]));
+  }
+  for (let i = 0; i < a.arena.length; i++) {
+    const wa = a.arena[i], wb = b.arena[i];
+    L.push(csvRow([`${a.bot} vs ${b.bot}`, fetchedAt, n, "arena", wa.id, `${a.bot}: ${wa.verdict} | ${b.bot}: ${wb ? wb.verdict : "?"}`, wa.weakness, ""]));
+  }
+  return L.join("\n") + "\n";
+}
+
 // ------------------------------------------------------------------ report
 function renderMd(o) {
-  const { bot, armor, s, claims, hs, worst, patch, families, fetchedAt } = o;
+  const { bot, armor, s, claims, hs, worst, patch, families, arena, fetchedAt } = o;
   const L = [];
   L.push(`# Overwatch Diagnostic — ${bot}`);
   L.push("");
@@ -415,6 +638,14 @@ function renderMd(o) {
   L.push("## Reflection — one patch to test next (a hypothesis, not a fact)");
   for (const p of patch) L.push(`- ${p}`);
   L.push("");
+  if (arena) {
+    L.push("## Arena weaknesses — what the GAME gets wrong, not just the bot");
+    L.push("Same claims–evidence discipline, turned on the arena itself. A weakness is listed only when a number from the public API or the official simulator supports it; anything unmeasurable is INSUFFICIENT, never asserted.");
+    L.push("| Weakness | Verdict | Evidence |");
+    L.push("|---|---|---|");
+    for (const w of arena) L.push(`| ${w.id}: ${w.weakness} | **${w.verdict}** | ${w.evidence.join(" ")} |`);
+    L.push("");
+  }
   L.push("---");
   L.push("Method: claims-evidence-map · tree-of-thoughts · systematic-debugging · reflection-and-self-critique-loops · elite-agent-methods (test-fix loop, evidence ledger). " +
     "Data: battle.training public API, CC BY 4.0, retrieved " + fetchedAt + ". Map family per ladder match: UNKNOWN by API design — see Family split.");
@@ -446,7 +677,7 @@ function claimsToCsv(o) {
   // One flat table, two sections, same columns throughout so a spreadsheet
   // can filter by kind: claim rows carry the verdict, hypothesis rows
   // carry the evidence score instead (their "verdict" is LEADS or not).
-  const { bot, s, claims, hs, families, fetchedAt } = o;
+  const { bot, s, claims, hs, families, arena, fetchedAt } = o;
   const L = [];
   L.push(csvRow(["bot", "fetched_utc", "sets", "kind", "id", "verdict_or_score", "statement", "evidence"]));
   for (const c of claims) {
@@ -454,6 +685,11 @@ function claimsToCsv(o) {
   }
   for (const h of hs) {
     L.push(csvRow([bot, fetchedAt, s.n, "hypothesis", h.id, h.winner ? `LEADS ${h.score}` : String(h.score), h.name, h.test]));
+  }
+  if (arena) {
+    for (const w of arena) {
+      L.push(csvRow([bot, fetchedAt, s.n, "arena", w.id, w.verdict, w.weakness, w.evidence.join(" ")]));
+    }
   }
   if (families) {
     for (const [fam, f] of Object.entries(families)) {
@@ -476,6 +712,31 @@ async function writeCsv(csvPath, o) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const fetchedAt = new Date().toISOString();
+  if (args.compare) {
+    // --compare is ladder-only: --local-test has no effect here, the
+    // family split belongs to the single-bot diagnosis, where AW1 can
+    // be measured from the simulator.
+    const [botA, botB] = args.compare;
+    const a = await loadBotDiagnosis(botA, args.matches);
+    const b = await loadBotDiagnosis(botB, args.matches);
+    const md = renderCompareMd(a, b, fetchedAt);
+    const evidence = { botA, botB, fetchedAt, a, b };
+    if (args.csv) {
+      const dir = path.dirname(args.csv);
+      if (dir && dir !== ".") await mkdir(dir, { recursive: true });
+      await writeFile(args.csv, compareToCsv(a, b, fetchedAt));
+      console.log(`wrote ${args.csv} (compare rows for ${botA} vs ${botB})`);
+    }
+    if (args.out) {
+      await mkdir(args.out, { recursive: true });
+      const stamp = fetchedAt.slice(0, 10);
+      await writeFile(path.join(args.out, `compare-${botA}-vs-${botB}-${stamp}.md`), md);
+      await writeFile(path.join(args.out, `evidence-compare-${botA}-vs-${botB}-${stamp}.json`), JSON.stringify(evidence, null, 2));
+      console.log(`wrote ${args.out}/compare-${botA}-vs-${botB}-${stamp}.md and evidence-compare-${botA}-vs-${botB}-${stamp}.json`);
+    }
+    console.log(md);
+    return;
+  }
   const { profile, armor, summaries, details } = await loadLadder(args.bot, args.matches);
   const rows = analyzeSets(args.bot, summaries, details);
   const s = summarize(rows);
@@ -498,10 +759,11 @@ async function main() {
       c4.score = city.winRate / 100;
     }
   }
-  const md = renderMd({ bot: args.bot, armor, s, claims, hs, worst, patch, families, fetchedAt });
-  const evidence = { bot: args.bot, fetchedAt, profile, summary: s, claims, hypotheses: hs, worstLoss: worst, patch, families };
+  const arena = arenaWeaknesses(armor, families, s);
+  const md = renderMd({ bot: args.bot, armor, s, claims, hs, worst, patch, families, arena, fetchedAt });
+  const evidence = { bot: args.bot, fetchedAt, profile, summary: s, claims, hypotheses: hs, worstLoss: worst, patch, families, arena };
   if (args.csv) {
-    const wrote = await writeCsv(args.csv, { bot: args.bot, s, claims, hs, families, fetchedAt });
+    const wrote = await writeCsv(args.csv, { bot: args.bot, s, claims, hs, families, arena, fetchedAt });
     console.log(`wrote ${wrote} (${claims.length} claims, ${hs.length} hypotheses)`);
   }
   if (args.out) {

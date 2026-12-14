@@ -18,6 +18,17 @@ This tool answers it. It fetches only public data — the bot profile and recent
 - **Tech stack:** `Node.js 18+ (zero dependencies), battle.training public REST API`
 - **Status:** `demo` (run live against the public API on 2026-12-13; see the sample report in `reports/`)
 
+## 2b) How this differs from the neighbouring battle.training PRs
+
+Several open PRs in this repo work on battle.training, and this one is deliberately not another copy of them. Each of them analyses (or builds) a **bot**; this tool also analyses the **arena itself** (see "Arena weaknesses" below), and it judges instead of building.
+
+- **#882 — replay report.** A report of what happened in replays. This tool does not narrate replays: it maps five doctrine claims to numbers and gives each a verdict (SUPPORTED / REFUTED / INSUFFICIENT), scores three rival explanations against the same evidence, and ends with exactly one patch plus the test that would kill it. A replay report tells you what happened; this tells you whether your doctrine survived it.
+- **#884 — export bot-version metrics as CSV.** A metrics export. This tool also exports CSV, but the CSV is the *verdicts* (claims, hypotheses, arena weaknesses), not raw metrics — it exists so two runs can be diffed to answer "did C2 stay REFUTED after my patch?", and the export is verified against the live report in the same run.
+- **#885 — battle-coach-agent: read a bot's public record and write a tuned controller.** A coach that *writes a new controller*. This tool never writes a controller: it only judges the one that fought, and its single patch is labelled a hypothesis with a falsifier, not a finished controller. Judging and coaching are opposite jobs — one ends in a verdict, the other in code.
+- **#814 — battle-training-ladder-analyst (read-only uAgent).** A uAgent that reads the open data API. This tool is not an agent and not a transport: zero dependencies, one Node file, no uAgent framework, no MCP. Its product is the diagnosis document, not an API reader you can query.
+- **#880 — battle-training-controller-workbench.** A workbench for building/tuning controllers. Again a builder's tool. This one is for *after* the fight: it takes the public ladder record as given and asks which doctrine claims the numbers actually support — including the claims the data cannot check, which it labels INSUFFICIENT instead of guessing.
+- **#886 (this PR) — the extra step none of the above takes:** an "Arena weaknesses" section that turns the same evidence discipline on the game itself — map-family imbalance measured in the simulator, hull blocking measured in the smoke test, and the public API's own observability gaps — plus `--compare`, which puts two bots side by side on the same evidence (rating, last-N record, kills by unit, C1–C5 verdicts). The others analyse bots; this one also analyses the arena the bots fight in.
+
 ## 3) Features
 
 - Claims–evidence map — five doctrine claims (artillery damage, scout flank, tank bodyguard, city weakness, controller health), each with the numbers that support or refute it. A claim the data cannot check is labelled **INSUFFICIENT**, never quietly "supported".
@@ -26,6 +37,8 @@ This tool answers it. It fetches only public data — the bot profile and recent
 - One patch, one falsifier — exactly one controller patch hypothesis, plus the single test that would kill it.
 - Family split (optional) — the public API does not expose map family per match, so family win rates come from the arena's own local simulator (`local-test.mjs`), same seeds per family. When the simulator is not run, the section stays empty rather than guessed.
 - `--csv` export — the same claims and hypotheses as a flat CSV (one row per claim, hypothesis, and map family), so two runs can be diffed in a spreadsheet to see whether a verdict changed after a patch.
+- `--compare <botA> <botB>` — both bots diagnosed with the same pipeline, then tabulated side by side: ladder rating, last-N record, accuracy, damage ratio, kills by unit, and the C1–C5 verdicts of each bot. The report states plainly that this is not a head-to-head result — the two samples are different opponents on different days. Sample: `reports/compare-andrea-aka-striker-vs-reaper-oracle-2026-12-14.md` (andrea-aka-striker 54.5% vs reaper-oracle 53.8% over the last 20 sets each, while reaper-oracle leads on career rating 1254 vs 1133).
+- Arena weaknesses — the same claims–evidence discipline turned on the game itself, not just the bot. Four weaknesses, each with a verdict and numbered evidence (see §8 for the live numbers): AW1 map-family imbalance from the simulator, AW2 hull blocking from the smoke test, AW3 the public API's observability gaps, AW4 hill dominance in recent set-end reasons. Anything unmeasurable is INSUFFICIENT, never asserted.
 
 ## 4) Prerequisites
 
@@ -61,6 +74,9 @@ node diagnose.mjs --bot andrea-aka-striker --matches 20 --csv ./reports/claims.c
 # to it (it ships with the arena SDK).
 node diagnose.mjs --bot andrea-aka-striker --matches 20 \
   --local-test ../controller.js --seeds 8 --out ./reports
+
+# Compare two bots side by side on the same evidence (ladder only)
+node diagnose.mjs --compare andrea-aka-striker reaper-oracle --matches 20 --out ./reports
 ```
 
 `--out <dir>` also writes a dated Markdown report and the raw `evidence-<bot>-<date>.json`.
@@ -81,6 +97,13 @@ A Markdown report on stdout. For andrea-aka-striker, run live 2026-12-13 (full s
 
 With `--csv`, a 9-row CSV for a 5-set run (header + 5 claims + 3 hypotheses) — sample in `reports/claims-andrea-aka-striker-2026-12-13.csv`.
 
+### Arena weaknesses (live run, 2026-12-14, `--matches 20` + `--local-test`, 32 games per family, same seeds)
+
+- AW1 family imbalance: **SUPPORTED** — simulator: nature 62.5%, **city 34.4%**, bridge 50.0%. Spread 28.1 points for the same controller on the same seeds. (The 2026-12-13 run showed the same pattern at 16 games per family: nature 56.3%, city 31.3%.)
+- AW2 hull blocking: **SUPPORTED** — upload smoke test `blocked_share`: nature 0%, city 2.3%, bridge 2.9% for andrea-aka-striker. (Note: higher blocked_share figures quoted for other bots do not apply here — these are this bot's own live profile numbers. In the compare run, reaper-oracle's smoke test showed city 5.7%, bridge 5.1%, nature 0%.)
+- AW3 API gaps: **SUPPORTED** — the public API exposes no map family per match and no per-unit survival, so per-map and bodyguard analysis cannot be done from ladder data at all.
+- AW4 hill dominance: **SUPPORTED** — 17 of the last 20 sets (85.0%) end with `hill_locked` on at least one side. In the compare run, reaper-oracle's last 20 sets showed the same pattern at 11 of 20 (55.0%).
+
 ## 9) Demo
 
 ![Demo — running the diagnostic on andrea-aka-striker](./assets/demo.png)
@@ -99,7 +122,7 @@ diagnose.mjs --(HTTPS, public REST, no key)--> https://api.battle.training/api
   [--local-test]             node local-test.mjs <controller> per family
 ```
 
-- `diagnose.mjs` — the whole tool (516 lines): argument parsing, public-API fetch, claims–evidence map, hypothesis tournament, worst-loss dissection, reflection loop, family split, Markdown report, CSV export.
+- `diagnose.mjs` — the whole tool (778 lines): argument parsing, public-API fetch, claims–evidence map, hypothesis tournament, worst-loss dissection, reflection loop, family split, arena weaknesses, `--compare` tabulation, Markdown report, CSV export.
 - `METHODS.md` — which working methods the tool is built on (claims-evidence-map, tree-of-thoughts, systematic debugging, reflection loops) and why each one changes the output.
 - `reports/` — a real sample report + raw evidence JSON + a sample CSV from the live run on 2026-12-13.
 - `diagnose.yml` — weekly GitHub Actions run (diagnosis on push/weekly; adjust the `BOT` variable to your bot).
@@ -112,6 +135,7 @@ diagnose.mjs --(HTTPS, public REST, no key)--> https://api.battle.training/api
 - `unknown argument` → run `node diagnose.mjs --help` for the full flag list.
 - CSV looks empty → `--csv` writes one row per claim/hypothesis/family; a 5-set run gives 9 rows (header + 5 claims + 3 hypotheses).
 - Numbers differ from the sample report → the ladder moves daily; re-run and diff the CSVs instead of comparing to a stale report.
+- `--compare` shows "?" for a bot's rank/rating → that bot's profile exposes no public ladder theater (its `theaters.armor` is empty). The last-N sets from the matches endpoint are still comparable; the "?" is honest, not a bug.
 
 ## 13) License
 
