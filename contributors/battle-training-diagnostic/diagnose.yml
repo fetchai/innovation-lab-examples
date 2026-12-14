@@ -1,0 +1,39 @@
+name: Overwatch Diagnostic
+on:
+  push:
+    paths:
+      - "diagnose.mjs"
+      - "controller.js"
+  schedule:
+    # Every Sunday 02:00 UTC — one fresh diagnosis a week, committed.
+    - cron: "0 2 * * 0"
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Diagnose (ladder evidence)
+        run: node diagnose.mjs --bot "${BOT:-andrea-aka-striker}" --matches 20 --out ./reports
+      - name: Diagnose (family split, if a controller is present)
+        # local-test.mjs ships with the arena SDK; drop it next to your
+        # controller and this step adds per-family win rates. If either
+        # file is missing the tool reports the gap and exits 0.
+        run: |
+          if [ -f local-test.mjs ] && [ -f controller.js ]; then
+            node diagnose.mjs --bot "${BOT:-andrea-aka-striker}" --matches 20 \
+              --local-test controller.js --seeds 8 --out ./reports
+          else
+            echo "no controller.js + local-test.mjs present; family split skipped"
+          fi
+      - name: Commit report
+        run: |
+          git config user.name "overwatch-diagnostic"
+          git config user.email "diagnostic@battle.training"
+          git add reports/
+          git diff --cached --quiet || git commit -m "diagnostic: $(date -u +%F)"
+          git push
