@@ -321,7 +321,7 @@ uvicorn==0.40.0
     #   uagents-adapter
 virtualenv==21.14.13
     # via cosmpy
-watchdog==6.0.0
+watchdog==7.1.1
     # via google-adk
 websockets==17.4
     # via
