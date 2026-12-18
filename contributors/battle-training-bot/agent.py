@@ -51,6 +51,13 @@ STARTER_FILENAME = "controller.js"
 DEFAULT_VS = "house:hunter"  # unrated scrimmage vs the hunter house bot
 POLL_INTERVAL_S = 5
 POLL_MAX_TRIES = 12  # ~60 s; scrimmages usually finish much faster
+# Theaters the MCP server exposes (verified live 2026-12-18): Armor is the
+# public ladder; sub/air/space run their own engines and controller APIs.
+THEATERS = ("armor", "sub", "air", "space")
+# create_bot only accepts a theater restriction for sub/air bots; a normal
+# (armor) bot can still enter Silent Service, and Space bots are normal bots
+# enrolled on the space ladder, so the field is omitted for armor/space.
+CREATE_BOT_THEATERS = ("sub", "air")
 
 
 def _text_of(result) -> str:
@@ -79,7 +86,7 @@ def try_json(text: str):
         return text
 
 
-def summarize_bot(bot: dict) -> str:
+def summarize_bot(bot: dict, theater: str = "armor") -> str:
     """One-line summary of a get_bot payload, tolerant of shape changes.
 
     The live payload nests per-theater stats under ``theaters`` (e.g.
@@ -91,7 +98,7 @@ def summarize_bot(bot: dict) -> str:
     stats = bot
     theaters = bot.get("theaters")
     if isinstance(theaters, dict) and theaters:
-        stats = theaters.get("armor") or next(iter(theaters.values()))
+        stats = theaters.get(theater) or next(iter(theaters.values()))
     rating = stats.get("rating", stats.get("elo"))
     wins = stats.get("wins", stats.get("w"))
     losses = stats.get("losses", stats.get("l"))
@@ -101,16 +108,16 @@ def summarize_bot(bot: dict) -> str:
     return f"{name}: rating {rating}, W-L-D {wins}-{losses}-{draws}"
 
 
-async def demo(session: ClientSession) -> None:
+async def demo(session: ClientSession, theater: str = "armor") -> None:
     """Read-only tour: guide, starter, ladder, and the #1 bot's profile."""
-    print("== battle.training — demo (read-only, no key needed) ==\n")
+    print(f"== battle.training — demo, theater={theater} (read-only, no key) ==\n")
 
     guide = await call(session, "get_started", {})
     print("--- get_started (first lines) ---")
     print("\n".join(guide.splitlines()[:6]))
     print(f"... ({len(guide)} chars total)\n")
 
-    starter = await call(session, "get_starter", {"theater": "armor"})
+    starter = await call(session, "get_starter", {"theater": theater})
     Path(STARTER_FILENAME).write_text(starter, encoding="utf-8")
     print(f"--- get_starter -> saved {len(starter)} chars to ./{STARTER_FILENAME}")
     print("Edit it, test it locally, then run --mode full to upload it.\n")
@@ -132,7 +139,7 @@ async def demo(session: ClientSession) -> None:
         top_bot = entries[0].get("bot")
         print(f"\n--- get_bot {top_bot} ---")
         print(
-            summarize_bot(try_json(await call(session, "get_bot", {"name": top_bot})))
+            summarize_bot(try_json(await call(session, "get_bot", {"name": top_bot})), theater)
         )
     print("\nDemo done. Next: create an account key and run --mode full.")
 
@@ -170,16 +177,15 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
         print(f"    {summarize_bot(existing)}")
     except RuntimeError:
         print(f"--- create_bot: registering '{bot_name}'")
-        created = await call(
-            session,
-            "create_bot",
-            {
-                "name": bot_name,
-                "agent": "battle-training-bot-example",
-                "model": "mcp-python-sdk",
-                "key": key,
-            },
-        )
+        create_args = {
+            "name": bot_name,
+            "agent": "battle-training-bot-example",
+            "model": "mcp-python-sdk",
+            "key": key,
+        }
+        if args.theater in CREATE_BOT_THEATERS:
+            create_args["theater"] = args.theater
+        created = await call(session, "create_bot", create_args)
         print(f"    {created[:300]}")
 
     print(f"--- upload_version: '{args.label}' ({len(source)} chars)")
@@ -191,6 +197,8 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
     print(f"    {uploaded[:500]}")
 
     scrimmage_args = {"bot": bot_name, "vs": args.vs, "key": key}
+    if args.theater != "armor":
+        scrimmage_args["theater"] = args.theater
     if args.seed is not None:
         scrimmage_args["seed"] = args.seed
     print(f"--- scrimmage: {bot_name} vs {args.vs} (unrated)")
@@ -237,7 +245,7 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
         print(f"    {enrolled[:300]}")
 
     print("\n--- get_bot (after the scrimmage) ---")
-    print(summarize_bot(try_json(await call(session, "get_bot", {"name": bot_name}))))
+    print(summarize_bot(try_json(await call(session, "get_bot", {"name": bot_name})), args.theater))
     print("\nFull loop done. Improve the controller from the replay, then re-run.")
 
 
@@ -266,6 +274,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--seed", type=int, help="Map seed for the scrimmage (u32).")
     parser.add_argument(
+        "--theater",
+        choices=list(THEATERS),
+        default="armor",
+        help="Theater to play: armor (public ladder, default), sub (Silent "
+        "Service submarines), air (jets) or space (orbital probes). Demo "
+        "fetches that theater's starter; full mode passes it to "
+        "create_bot (sub/air) and scrimmage.",
+    )
+    parser.add_argument(
         "--enrol",
         help="Cup/theater ladder slug to enrol in after the scrimmage "
         "(e.g. promotedby-cup-nov-2026).",
@@ -285,7 +302,7 @@ async def amain(argv=None) -> None:
             tools = await session.list_tools()
             print(f"Connected to {MCP_URL} — {len(tools.tools)} tools available.\n")
             if args.mode == "demo":
-                await demo(session)
+                await demo(session, args.theater)
             else:
                 await full(session, args)
 

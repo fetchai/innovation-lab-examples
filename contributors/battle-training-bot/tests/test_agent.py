@@ -162,3 +162,23 @@ def test_full_mode_scrimmage_non_json_does_not_crash(monkeypatch, tmp_path):
     args = agent.build_parser().parse_args(["--mode", "full", "--bot", "x"])
     asyncio.run(agent.full(session=session, args=args))  # must not raise
     assert "get_match" not in session.calls
+
+
+def test_parser_theater_defaults_to_armor():
+    args = agent.build_parser().parse_args([])
+    assert args.theater == "armor"
+    for theater in ("sub", "air", "space"):
+        parsed = agent.build_parser().parse_args(["--theater", theater])
+        assert parsed.theater == theater
+
+
+def test_summarize_bot_prefers_requested_theater():
+    bot = {
+        "name": "multi",
+        "theaters": {
+            "armor": {"rating": 1100, "wins": 3, "losses": 1, "draws": 0},
+            "space": {"rating": 1250, "wins": 7, "losses": 2, "draws": 1},
+        },
+    }
+    assert "1250" in agent.summarize_bot(bot, "space")
+    assert "1100" in agent.summarize_bot(bot)
