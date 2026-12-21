@@ -1,6 +1,6 @@
 # Core agent framework
 uagents==0.27.0
-uagents-core==0.4.12
+uagents-core==0.4.13
 
 # ASI:One (OpenAI-compatible client)
 openai
