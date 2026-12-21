@@ -33,7 +33,7 @@ attrs==26.1.0
     #   aiohttp
     #   jsonschema
     #   referencing
-authlib==1.9.9
+authlib==1.9.12
     # via google-adk
 bcrypt==5.0.0
     # via cosmpy
