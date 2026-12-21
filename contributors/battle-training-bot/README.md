@@ -184,3 +184,9 @@ a version becomes active.
 ## License
 
 See the repository root `LICENSE`.
+
+## Scout opponents after ranked play
+
+From this directory, run `python scout.py house-starter --minimum 3` with a public bot name. Use `--json` for all qualifying opponents. No API key or MCP session is needed. Run `python -m unittest test_scout` for offline tests.
+
+The report ranks the active version's weakest matchups first. Draws count for half a point. Four virtual draws temper small samples when sorting. Replay links point to the most recent public loss against each opponent in the profile window, when available. If the active version changes between API calls, retry.
