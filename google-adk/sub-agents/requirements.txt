@@ -319,7 +319,7 @@ uvicorn==0.40.0
     #   google-adk
     #   uagents
     #   uagents-adapter
-virtualenv==21.14.13
+virtualenv==21.19.0
     # via cosmpy
 watchdog==7.1.1
     # via google-adk
