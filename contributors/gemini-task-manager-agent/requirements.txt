@@ -1,4 +1,4 @@
 uagents>=0.27.0
-uagents-core>=0.4.12
+uagents-core>=0.4.13
 google-genai>=3.11.1
 python-dotenv>=1.2.4
