@@ -1,4 +1,4 @@
-uagents>=0.26.1
+uagents>=0.27.0
 uagents-core>=0.4.12
 python-dotenv>=1.2.4
 google-adk>=2.17.1
