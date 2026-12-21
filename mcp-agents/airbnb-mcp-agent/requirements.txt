@@ -1,4 +1,4 @@
-uagents>=0.26.1,<0.27
+uagents>=0.27.0,<0.28
 uagents-core>=0.4.12,<0.5
 
 # MCP client. Pinned below 2.0: the 2.x line reorganised the client modules.
