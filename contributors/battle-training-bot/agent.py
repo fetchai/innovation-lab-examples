@@ -18,6 +18,10 @@ Two modes:
     until the set is done -> get_bot report. ``--enrol <ladder-slug>``
     additionally enrols the bot in a cup (e.g. ``promotedby-cup-nov-2026``).
 
+``matches`` (no key needed — read-only):
+    list_matches for one bot (``--bot <name>``, ``--limit N``) — recent
+    sets with opponents, set score, end reason, and watch/replay URLs.
+
 Typical first run::
 
     python agent.py                  # demo: fetch the starter, peek at the ladder
@@ -87,6 +91,10 @@ def summarize_bot(bot: dict) -> str:
     """
     if not isinstance(bot, dict):
         return str(bot)[:500]
+    if bot.get("error"):
+        # e.g. {"error": "not_found"} for an unregistered bot name — the
+        # server returns this as a normal result, not an MCP error.
+        return f"error: {bot['error']}"
     name = bot.get("name", "?")
     stats = bot
     theaters = bot.get("theaters")
@@ -99,6 +107,87 @@ def summarize_bot(bot: dict) -> str:
     if rating is None:
         return f"{name}: {json.dumps(bot)[:400]}"
     return f"{name}: rating {rating}, W-L-D {wins}-{losses}-{draws}"
+
+
+def summarize_match(match) -> list[str]:
+    """Human-readable lines for a get_match payload, tolerant of shape changes.
+
+    The live payload (verified 2026-12-04) carries the two bots under
+    ``a``/``b`` and per-side combat stats under ``stats`` (aligned with
+    ``[a, b]``: ``damageDealt``, ``fires``, ``hits``), plus ``winner``
+    (0/1 index into ``[a, b]``, or null for a draw), ``reason``,
+    ``score`` and ``watch_url``/``replay_url``. Unknown shapes fall back
+    to a truncated raw dump instead of crashing.
+    """
+    if not isinstance(match, dict):
+        return [str(match)[:800]]
+    sides = [match.get("a"), match.get("b")]
+    stats = match.get("stats")
+    if not all(isinstance(s, dict) for s in sides) or not isinstance(stats, list):
+        return [json.dumps(match)[:800]]
+    lines = []
+    for side, stat in zip(sides, stats):
+        if not isinstance(stat, dict):
+            stat = {}
+        damage = stat.get("damageDealt", stat.get("damage_dealt", "?"))
+        lines.append(
+            f"{side.get('bot', '?')} ({side.get('version', '?')}): "
+            f"damage {damage}, fires {stat.get('fires', '?')}, "
+            f"hits {stat.get('hits', '?')}"
+        )
+    winner = match.get("winner")
+    if winner in (0, 1):
+        lines.append(f"winner: {sides[winner].get('bot', '?')}")
+    elif match.get("status") == "done":
+        lines.append("winner: draw")
+    if match.get("reason"):
+        lines.append(f"reason: {match['reason']}")
+    watch = match.get("watch_url") or match.get("replay_url") or match.get("url")
+    if watch:
+        lines.append(f"watch: {watch}")
+    return lines
+
+
+def summarize_match_line(match, bot_name: str) -> str:
+    """One-line summary of a list_matches entry, from ``bot_name``'s view.
+
+    Marks the set W/L/D for the queried bot when it is one of the two
+    sides (``winner`` is a 0/1 index into ``[a, b]``, null = draw);
+    otherwise just names both bots. Falls back to a raw dump for
+    unknown shapes.
+    """
+    if not isinstance(match, dict):
+        return str(match)[:300]
+    a, b = match.get("a"), match.get("b")
+    if not (isinstance(a, dict) and isinstance(b, dict)):
+        return json.dumps(match)[:300]
+    names = [a.get("bot", "?"), b.get("bot", "?")]
+    mark = ""
+    if bot_name in names and match.get("status") == "done":
+        winner = match.get("winner")
+        if winner in (0, 1):
+            mark = "W" if names[winner] == bot_name else "L"
+        else:
+            mark = "D"
+    score = match.get("score")
+    score_text = (
+        f"{score[0]}-{score[1]}" if isinstance(score, list) and len(score) == 2 else "?"
+    )
+    parts = [
+        match.get("id", "?"),
+        f"[{match.get('ladder', '?')}]",
+        match.get("status", "?"),
+        f"{names[0]} vs {names[1]}",
+        f"score {score_text}",
+    ]
+    if mark:
+        parts.append(mark)
+    if match.get("reason"):
+        parts.append(f"({match['reason']})")
+    watch = match.get("watch_url") or match.get("replay_url")
+    if watch:
+        parts.append(watch)
+    return " ".join(str(p) for p in parts)
 
 
 async def demo(session: ClientSession) -> None:
@@ -164,11 +253,20 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
     me = try_json(await call(session, "whoami", {"key": key}))
     print(f"--- whoami: {json.dumps(me)[:300]}")
 
+    # Existence check: the server answers an unregistered name with a
+    # normal (non-error) result carrying {"error": "not_found"}, so a
+    # bare try/except around the call would mistake every new bot for
+    # an existing one and skip create_bot. Treat an error payload —
+    # or a raised tool error — as "does not exist yet".
+    existing = None
     try:
         existing = try_json(await call(session, "get_bot", {"name": bot_name}))
+    except RuntimeError:
+        existing = None
+    if isinstance(existing, dict) and not existing.get("error"):
         print(f"--- get_bot: bot '{bot_name}' already exists, reusing it")
         print(f"    {summarize_bot(existing)}")
-    except RuntimeError:
+    else:
         print(f"--- create_bot: registering '{bot_name}'")
         created = await call(
             session,
@@ -215,17 +313,8 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
             await asyncio.sleep(POLL_INTERVAL_S)
         if isinstance(result, dict):
             print("--- get_match (final) ---")
-            sides = result.get("sides") or []
-            if not sides:
-                # Shape changed? Print the raw payload instead of guessing.
-                print(f"    {json.dumps(result)[:800]}")
-            for side in sides:
-                print(
-                    f"    {side.get('bot', '?')}: "
-                    f"damage {side.get('damage_dealt', side.get('damage', '?'))}, "
-                    f"fires {side.get('fires', '?')}, hits {side.get('hits', '?')}"
-                )
-            print(f"    replay: {result.get('replay_url') or result.get('url', '')}")
+            for line in summarize_match(result):
+                print(f"    {line}")
 
     if args.enrol:
         print(f"--- enrol_ladder: {bot_name} -> {args.enrol}")
@@ -241,6 +330,29 @@ async def full(session: ClientSession, args: argparse.Namespace) -> None:
     print("\nFull loop done. Improve the controller from the replay, then re-run.")
 
 
+async def matches(session: ClientSession, args: argparse.Namespace) -> None:
+    """Read-only recent-match history for one bot (no key needed)."""
+    bot_name = args.bot or os.environ.get("BATTLE_TRAINING_BOT_NAME", "")
+    if not bot_name:
+        raise SystemExit("Give a bot name: --bot my-battle-bot.")
+    limit = max(1, args.limit)
+    print(f"== battle.training — last {limit} matches for '{bot_name}' ==\n")
+    payload = try_json(
+        await call(session, "list_matches", {"bot": bot_name, "limit": limit})
+    )
+    entries = payload.get("matches") if isinstance(payload, dict) else None
+    if not isinstance(entries, list):
+        # Shape changed? Print the raw payload instead of guessing.
+        print(json.dumps(payload)[:800] if isinstance(payload, dict) else payload)
+        return
+    if not entries:
+        print("No matches found (new bot, or the name is not registered).")
+        return
+    for entry in entries:
+        print(f"  {summarize_match_line(entry, bot_name)}")
+    print("\nOpen a watch_url to replay a set tick by tick.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI: demo is the default; full needs a key and a bot name."""
     parser = argparse.ArgumentParser(
@@ -248,11 +360,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mode",
-        choices=["demo", "full"],
+        choices=["demo", "full", "matches"],
         default="demo",
-        help="demo: read-only tour (default). full: create/upload/scrimmage.",
+        help="demo: read-only tour (default). full: create/upload/scrimmage. "
+        "matches: read-only recent-match history for --bot.",
     )
-    parser.add_argument("--bot", help="Bot name for --mode full (3-32 chars).")
+    parser.add_argument(
+        "--bot", help="Bot name for --mode full / --mode matches (3-32 chars)."
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="How many recent matches to list in --mode matches (default: 10).",
+    )
     parser.add_argument(
         "--controller",
         default=STARTER_FILENAME,
@@ -286,6 +407,8 @@ async def amain(argv=None) -> None:
             print(f"Connected to {MCP_URL} — {len(tools.tools)} tools available.\n")
             if args.mode == "demo":
                 await demo(session)
+            elif args.mode == "matches":
+                await matches(session, args)
             else:
                 await full(session, args)
 
