@@ -135,7 +135,7 @@ def test_verify_window_uses_block_time():
 
 
 def test_rpc_refuses_plain_http_non_loopback_and_oversize():
-    assert verify_nano.rpc_url_allowed("https://rpc.nano.to")
+    assert verify_nano.rpc_url_allowed("https://nanoslo.0x.no/proxy")
     assert verify_nano.rpc_url_allowed("http://127.0.0.1:7076")
     assert not verify_nano.rpc_url_allowed("http://rpc.example.com")
     assert not verify_nano.rpc_url_allowed("ftp://x")
@@ -162,3 +162,8 @@ def test_rpc_refuses_plain_http_non_loopback_and_oversize():
             pass
         else:
             raise AssertionError("oversize accepted")
+
+
+def test_default_rpc_is_an_allowed_keyless_public_node():
+    assert verify_nano.DEFAULT_NANO_RPC_URL == "https://nanoslo.0x.no/proxy"
+    assert verify_nano.rpc_url_allowed(verify_nano.DEFAULT_NANO_RPC_URL)

@@ -137,7 +137,7 @@ Buyer: CommitPayment(transaction_id=<send block hash>) -> payment.py
 - `Payment NOT verified` — confirm the buyer actually sent XNO to `NANO_ACCOUNT`
   and reported the **send block hash** (the block whose `link_as_account` is your
   account), not a receive block hash.
-- `HTTP 403 from Nano RPC` — retry shortly; the public `rpc.nano.to` node is
+- `HTTP 403 from Nano RPC` — retry shortly; the public `nanoslo.0x.no/proxy` node is
   rate-limited. Supply your own RPC via `NANO_RPC_URL` if you run at scale.
 
 ## License
