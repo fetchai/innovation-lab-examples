@@ -182,3 +182,35 @@ def test_payment_verifies_seller_accepted_amount_not_declared():
     # verification threshold passed to the on-chain verifier.
     assert "declared_matches_accepted(msg.funds.amount, accepted_amount)" in src
     assert "does not match the " in src and "accepted amount" in src
+
+
+# 1 XNO = 10^30 raw. Python's default Decimal context keeps 28 significant
+# digits, so these amounts would be rounded without the wider context.
+def test_xno_to_raw_is_exact_past_28_digits():
+    assert verify_nano._xno_to_raw("0.0001") == 10**26
+    assert verify_nano._xno_to_raw("1") == 10**30
+    assert verify_nano._xno_to_raw("1.000000000000000000000000000001") == 10**30 + 1
+    assert verify_nano._xno_to_raw("0.000000000000000000000000000001") == 1
+    # 2^128 - 1 raw, the largest balance a Nano account can hold.
+    assert (
+        verify_nano._xno_to_raw("340282366.920938463463374607431768211455")
+        == 2**128 - 1
+    )
+
+
+def test_xno_to_raw_refuses_amounts_finer_than_one_raw():
+    assert verify_nano._xno_to_raw("0.0000000000000000000000000000001") is None
+    assert verify_nano._xno_to_raw("1.0000000000000000000000000000005") is None
+
+
+def test_declared_amount_one_raw_short_is_rejected():
+    assert (
+        verify_nano.declared_matches_accepted("1.000000000000000000000000000001", "1")
+        is False
+    )
+    assert (
+        verify_nano.declared_matches_accepted(
+            "1.000000000000000000000000000001", "1.000000000000000000000000000001"
+        )
+        is True
+    )

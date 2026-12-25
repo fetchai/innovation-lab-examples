@@ -22,12 +22,13 @@ import json
 import os
 import urllib.parse
 import urllib.request
-from decimal import Decimal
+from decimal import Decimal, Inexact, localcontext
 from typing import Any
 
-# Public Nano RPC (rpc.nano.to). No key required for read actions.
+# Keyless public Nano node RPC (nanoslo.0x.no). No key required for read actions.
 # Override with the NANO_RPC_URL env var to point at a private/shared node.
-NANO_RPC_URL = os.getenv("NANO_RPC_URL", "https://rpc.nano.to")
+DEFAULT_NANO_RPC_URL = "https://nanoslo.0x.no/proxy"
+NANO_RPC_URL = os.getenv("NANO_RPC_URL", DEFAULT_NANO_RPC_URL)
 
 # Node lookups are bounded: 15 s timeout, 64 KiB response cap, and plain-HTTP RPC is
 # refused unless the host is loopback.
@@ -52,9 +53,21 @@ def _xno_to_raw(xno: str | float) -> int | None:
 
     Uses Decimal so a value like \"0.0001\" maps exactly to 10^26 raw — never a
     float rounding error that could make a valid payment appear short.
+
+    The product is computed in a context with room for every raw amount and
+    with ``Inexact`` trapped: Python's default 28-digit context would round
+    1.000000000000000000000000000001 XNO (10^30 + 1 raw) down to 10^30 raw.
+    An amount finer than 1 raw is refused (None) instead of being truncated.
     """
     try:
-        return int(Decimal(str(xno)) * Decimal(RAW_PER_XNO))
+        value = Decimal(str(xno).strip())
+        with localcontext() as ctx:
+            ctx.prec = 80
+            ctx.traps[Inexact] = True
+            raw = value * RAW_PER_XNO
+        if raw != raw.to_integral_value():
+            return None
+        return int(raw)
     except (ArithmeticError, ValueError, TypeError):
         return None
 
