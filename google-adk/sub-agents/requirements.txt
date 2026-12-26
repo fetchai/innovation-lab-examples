@@ -26,7 +26,7 @@ anyio==4.14.2
     #   openai
     #   sse-starlette
     #   starlette
-asyncpg==0.31.0
+asyncpg==0.32.0
     # via sqlalchemy
 attrs==26.1.0
     # via
