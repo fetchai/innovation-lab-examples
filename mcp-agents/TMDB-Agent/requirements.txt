@@ -1,7 +1,7 @@
 uagents==0.26.1
 uagents-core==0.4.12
 openai==3.52.0
-httpx==0.28.1
+httpx==0.29.0
 pydantic==2.14.3
 python-dotenv==1.2.4
 fastmcp==4.2.0
