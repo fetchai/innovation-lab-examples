@@ -99,6 +99,11 @@ python agent.py --mode full --bot my-battle-bot --label v2 \
   or a Bench panel member `R1`..`R5` (default: `house:hunter`).
 - `--seed`: map seed for the scrimmage (u32). Omit for a random map.
 - `--enrol`: cup/theater ladder slug to enrol in after the scrimmage.
+- `--theater`: `armor` (public ladder, default), `sub` (Silent Service
+  submarines), `air` (jets) or `space` (orbital probes). Each theater runs
+  its own engine/controller API: demo mode fetches that theater's starter
+  (`python agent.py --theater space`), and full mode passes the theater to
+  `create_bot` (sub/air-only bots) and to the scrimmage.
 
 ## Expected Output
 
