@@ -1,5 +1,5 @@
 uagents
-uagents-core>=0.4.12
+uagents-core>=0.4.13
 python-dotenv
 requests
 openai
