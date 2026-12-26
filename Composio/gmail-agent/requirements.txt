@@ -1,4 +1,4 @@
-uagents==0.26.1
+uagents==0.27.0
 composio-langchain>=0.35.1
 langchain>=1.5.2
 langchain-openai>=1.8.11
