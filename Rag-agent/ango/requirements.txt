@@ -2,7 +2,7 @@
 agno>=3.3.0
 uagents
 # OpenAI integration
-openai>=3.63.0
+openai>=3.66.0
 
 # Database and vector storage
 sqlalchemy>=2.1.9
