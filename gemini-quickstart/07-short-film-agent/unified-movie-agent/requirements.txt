@@ -1,4 +1,4 @@
-uagents>=0.26.1
+uagents>=0.27.0
 uagents-core>=0.15.0
 google-genai>=3.7.0
 google-cloud-storage>=3.17.3
