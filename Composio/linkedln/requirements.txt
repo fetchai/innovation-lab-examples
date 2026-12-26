@@ -1,7 +1,7 @@
 # LinkedIn Agent Dependencies
 # Core dependencies
 uagents>=0.26.1
-uagents-core>=0.4.12
+uagents-core>=0.4.13
 openai>=3.66.0
 python-dotenv>=1.2.4
 composio>=0.36.0
