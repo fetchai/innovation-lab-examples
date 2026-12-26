@@ -72,7 +72,7 @@ filelock==4.3.0
     # via
     #   python-discovery
     #   virtualenv
-fonttools==4.61.1
+fonttools==4.69.1
     # via matplotlib
 frozenlist==1.8.0
     # via
