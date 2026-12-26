@@ -4,7 +4,7 @@ aiosignal==1.4.0
 annotated-types==0.7.0
 attrs==25.3.0
 bech32==1.2.0
-certifi==2026.10.18
+certifi==2026.11.20
 charset-normalizer==3.4.3
 click==8.2.1
 cosmpy==0.11.1
