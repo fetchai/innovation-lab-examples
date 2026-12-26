@@ -6,7 +6,7 @@ openai>=3.63.0
 
 # Database and vector storage
 sqlalchemy>=2.1.9
-psycopg[binary]>=3.3.9
+psycopg[binary]>=3.3.10
 pgvector>=0.5.1
 
 # Environment and utilities
