@@ -232,6 +232,11 @@ innovation-lab-examples/
 | [image-agent-payment-protocol](image-agent-payment-protocol/) | Image generation with payment protocol | Python, uAgents, Skyfire | 🟡 Intermediate |
 | [stripe-horoscope-agent](stripe-horoscope-agent/) | Horoscope agent with Stripe payments | Python, uAgents, Stripe | 🟡 Intermediate |
 | [stripe-payment-agents](stripe-payment-agents/) | Stripe payment examples (property finder, expense calculator) | Python, uAgents, Stripe | 🔴 Advanced |
+| [nano-xno-payment-agent](contributors/nano-xno-payment-agent/) | Community example of a seller verifying a Nano (XNO) payment | Python, uAgents, Nano RPC | 🟡 Intermediate |
+
+**Does the Nano example change my Stripe setup?** No. The examples run independently.
+The community seller uses uAgents for payment messages and Nano RPC for verification.
+It does not convert Stripe credits or include an Agentverse wallet.
 
 ### 🧠 RAG & Knowledge
 
