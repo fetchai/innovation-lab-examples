@@ -232,7 +232,7 @@ pynacl==1.6.0
     # via cosmpy
 python-dateutil==2.9.0.post0
     # via cosmpy
-python-discovery==1.9.6
+python-discovery==1.9.11
     # via virtualenv
 python-dotenv==1.2.4
     # via
