@@ -1,9 +1,60 @@
 """GroupChat orchestration with DuckDuckGo search (default) or MCP tools."""
 
+import os
+from contextlib import asynccontextmanager
+
 from autogen import GroupChat, GroupChatManager, LLMConfig, UserProxyAgent
 from autogen.tools.experimental import DuckDuckGoSearchTool
 
 from research_agents import build_agents
+
+
+@asynccontextmanager
+async def _mcp_streams(url: str):
+    transport = os.getenv("MCP_TRANSPORT", "").strip().lower() or "sse"
+    if transport == "sse":
+        from mcp.client.sse import sse_client
+
+        async with sse_client(url, timeout=60) as streams:
+            yield streams
+        return
+
+    if transport != "streamable-http":
+        raise ValueError("MCP_TRANSPORT must be sse or streamable-http.")
+
+    import httpx
+    from mcp.client.streamable_http import streamable_http_client
+
+    token = os.getenv("MCP_AUTH_TOKEN", "").strip()
+    if not token:
+        raise ValueError("MCP_AUTH_TOKEN is required for Streamable HTTP.")
+    if not token.isascii() or not token.isprintable() or " " in token:
+        raise ValueError("MCP_AUTH_TOKEN must be a raw token without whitespace.")
+
+    try:
+        endpoint = httpx.URL(url)
+    except httpx.InvalidURL:
+        raise ValueError("Invalid MCP_SERVER_URL.") from None
+    if endpoint.userinfo or endpoint.fragment:
+        raise ValueError("MCP_SERVER_URL must not contain credentials or a fragment.")
+    local = endpoint.host in {"localhost", "127.0.0.1", "::1"}
+    if not endpoint.host or not (
+        endpoint.scheme == "https" or (local and endpoint.scheme == "http")
+    ):
+        raise ValueError("MCP_SERVER_URL must use HTTPS except on loopback.")
+
+    # The SDK can follow same-origin redirects itself. Keep the token scoped
+    # to this exact endpoint, including during session teardown.
+    async with (
+        httpx.AsyncClient(
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=60,
+            follow_redirects=False,
+            max_redirects=0,
+        ) as client,
+        streamable_http_client(url, http_client=client) as (read, write, _),
+    ):
+        yield read, write
 
 
 async def run_research(
@@ -19,17 +70,18 @@ async def run_research(
     )
 
     if mcp_url:
-        # Override: use MCP server tools (e.g. Fetch.ai's MCP gateway)
         from autogen.mcp import create_toolkit
         from mcp import ClientSession
-        from mcp.client.sse import sse_client
 
         async with (
-            sse_client(mcp_url, timeout=60) as (read, write),
+            _mcp_streams(mcp_url) as (read, write),
             ClientSession(read, write) as session,
         ):
-            await session.initialize()
-            toolkit = await create_toolkit(session=session)
+            server = await session.initialize()
+            toolkit = await create_toolkit(
+                session=session,
+                use_mcp_resources=server.capabilities.resources is not None,
+            )
             toolkit.register_for_llm(agents[0])
             toolkit.register_for_execution(executor)
             result = await _run_groupchat(agents, executor, llm_config, topic)

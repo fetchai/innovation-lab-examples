@@ -107,7 +107,20 @@ def test_workflow_is_async_callable():
     assert inspect.iscoroutinefunction(run_research)
 
 
-def test_main_module_creates_adapter():
+@pytest.fixture
+def offline_adapter(monkeypatch):
+    """Register real protocols without scheduling publication to the Almanac."""
+    from uagents import Agent
+
+    include = Agent.include
+
+    def include_locally(self, protocol, publish_manifest=False):
+        return include(self, protocol, publish_manifest=False)
+
+    monkeypatch.setattr(Agent, "include", include_locally)
+
+
+def test_main_module_creates_adapter(offline_adapter):
     """main.py must load and expose an adapter instance."""
     import research_main as main
 
@@ -124,7 +137,7 @@ def test_duckduckgo_search_tool_instantiates():
     assert hasattr(tool, "register_for_execution")
 
 
-def test_adapter_construction():
+def test_adapter_construction(offline_adapter):
     """SingleA2AAdapter accepts the params used in main.py."""
     from unittest.mock import MagicMock
     from uagents_adapter import SingleA2AAdapter
