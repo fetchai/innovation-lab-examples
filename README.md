@@ -260,6 +260,7 @@ innovation-lab-examples/
 | [contributors/community_agent](contributors/community_agent/) | AI community growth agent for events and hackathons | Python, uAgents, ASI:One, Tavily | 🟡 Intermediate |
 | [contributors/news-summarizer-agent](contributors/news-summarizer-agent/) | Fetches top headlines for a topic via NewsAPI and summarizes them with ASI:One, via Chat Protocol | Python, uAgents, NewsAPI, ASI:One | 🟡 Intermediate |
 | [contributors/gemini-task-manager-agent](contributors/gemini-task-manager-agent/) | Natural-language task manager backed by Gemini | Python, uAgents, Gemini | 🟡 Intermediate |
+| [contributors/vet402-check](contributors/vet402-check/) | Checks an x402 URL's public delivery record before a demo CommitPayment; only BLOCK withholds it | Python, uAgents, vet402 API | 🟡 Intermediate |
 | [battle-training-bot](contributors/battle-training-bot/) | Battle bot agent for battle.training via its official MCP server | Python, MCP, httpx2 | 🟡 Intermediate |
 
 ### 🌐 Web3 & Blockchain
