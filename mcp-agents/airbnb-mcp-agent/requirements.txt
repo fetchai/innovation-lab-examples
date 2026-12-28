@@ -2,7 +2,7 @@ uagents>=0.26.1,<0.27
 uagents-core>=0.4.12,<0.5
 
 # MCP client. Pinned below 2.0: the 2.x line reorganised the client modules.
-mcp>=2.3.0,<3.0
+mcp>=2.4.1,<3.0
 
 # Claude, used to turn the MCP tool output into a chat reply.
 anthropic>=2.9.0,<3.0
