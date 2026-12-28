@@ -1,24 +1,27 @@
 # Nano XNO Payment Agent
 
-A uAgents seller example that collects payment for a job on the **Nano (XNO)**
-layer-1 — a feeless, single-block-final payment rail — using the standard
-uAgents payment protocol. It demonstrates the same seller pattern as the repo's
-`fet-example` (`payment_method="fet_direct"`) and `image-agent-payment-protocol`
-(`payment_method="skyfire"`), but settles a third rail: `payment_method="nano_xno"`,
-`currency="XNO"`.
+This community example shows how a uAgents seller requests a Nano (XNO)
+payment and verifies it on-chain.
 
 ## Overview
 
-Agents on Agentverse often need to charge for a job (an inference, an image, a
-data lockup) but the payment rails they can offer today are fee-taking or need an
-escrow. Nano is a layer-1 where each send publishes one block confirmed within
-~0.2s of deterministic finality — zero fee, no reorg, no settlement window, no
-escrow. This example wires that rail into the uAgents payment protocol so a
-seller can request XNO and verify receipt on-chain before releasing the job.
+The uAgents payment protocol carries the messages between buyer and seller.
+The [seller implementation](payment.py) accepts only `nano_xno` in XNO.
+It follows the same protocol pattern as the [FET](../../fet-example/) and
+[Skyfire](../../image-agent-payment-protocol/) examples.
 
 - **Category:** `Payments`, `Web3`
 - **Tech stack:** Python, uAgents, Nano (XNO) public RPC
 - **Status:** demo / ready to adapt
+
+### How does this relate to Stripe and Agentverse?
+
+The [Stripe examples](../../stripe-payment-agents/) have their own configuration.
+The Nano seller does not use Stripe credentials, convert Stripe credits or
+offer both payment methods for the same order.
+
+The example covers only the seller's role. It includes no buyer wallet and
+does not demonstrate that Agentverse can send XNO on a user's behalf.
 
 ## Features
 
