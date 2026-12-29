@@ -1,4 +1,4 @@
-anthropic>=2.17.0
+anthropic>=2.22.0
 uagents>=0.26.1
 homeharvest>=2.1.0
 gspread>=6.2.1
