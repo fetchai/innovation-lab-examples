@@ -1,4 +1,4 @@
-uagents==0.26.1
+uagents==0.27.0
 uagents-adapter==0.6.2
 
 crewai
