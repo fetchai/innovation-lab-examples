@@ -1,4 +1,4 @@
-uagents==0.26.1
+uagents==0.27.0
 uagents-core==0.4.12
 
 # MCP (Model Context Protocol) client
