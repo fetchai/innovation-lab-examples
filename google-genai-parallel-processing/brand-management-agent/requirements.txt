@@ -1,4 +1,4 @@
-uagents>=0.26.1
+uagents>=0.27.0
 genai-processors>=2.0.3
 openai>=3.65.0
 httpx>=0.28.1
